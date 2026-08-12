@@ -1,0 +1,112 @@
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: FATAL EXCEPTION: main
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: Process: com.agenda.clienti, PID: 28841
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: java.lang.RuntimeException: Unable to instantiate activity ComponentInfo{com.agenda.clienti/com.agenda.clienti.MainActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4282)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:4563)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.servertransaction.LaunchActivityItem.execute(LaunchActivityItem.java:222)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem(TransactionExecutor.java:133)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeTransactionItems(TransactionExecutor.java:103)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:80)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2899)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:110)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:283)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:392)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:9231)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:633)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1026)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at com.agenda.clienti.MainActivity.<init>(MainActivity.kt:45)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at java.lang.Class.newInstance(Native Method)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.AppComponentFactory.instantiateActivity(AppComponentFactory.java:95)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at androidx.core.app.CoreComponentFactory.instantiateActivity(CoreComponentFactory.java:44)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.Instrumentation.newActivity(Instrumentation.java:1462)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4269)
+08-09 18:16:05.804 28841 28841 E AndroidRuntime: 	... 13 more
+08-09 18:16:06.791  1557  6561 E AppOpService: java.lang.RuntimeException
+08-09 18:16:06.827  1557  6561 E AppOpService: java.lang.RuntimeException
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: FATAL EXCEPTION: main
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: Process: com.agenda.clienti, PID: 28922
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: java.lang.RuntimeException: Unable to instantiate activity ComponentInfo{com.agenda.clienti/com.agenda.clienti.MainActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4282)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:4563)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.servertransaction.LaunchActivityItem.execute(LaunchActivityItem.java:222)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem(TransactionExecutor.java:133)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeTransactionItems(TransactionExecutor.java:103)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:80)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2899)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:110)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:283)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:392)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:9231)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:633)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1026)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at com.agenda.clienti.MainActivity.<init>(MainActivity.kt:45)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at java.lang.Class.newInstance(Native Method)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.AppComponentFactory.instantiateActivity(AppComponentFactory.java:95)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at androidx.core.app.CoreComponentFactory.instantiateActivity(CoreComponentFactory.java:44)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.Instrumentation.newActivity(Instrumentation.java:1462)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4269)
+08-09 18:16:07.813 28922 28922 E AndroidRuntime: 	... 13 more
+08-09 18:16:08.869  1557  6561 E AppOpService: java.lang.RuntimeException
+08-09 18:16:08.876  1557  6561 E AppOpService: java.lang.RuntimeException
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: FATAL EXCEPTION: main
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: Process: com.agenda.clienti, PID: 28978
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: java.lang.RuntimeException: Unable to instantiate activity ComponentInfo{com.agenda.clienti/com.agenda.clienti.MainActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4282)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:4563)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.servertransaction.LaunchActivityItem.execute(LaunchActivityItem.java:222)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem(TransactionExecutor.java:133)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeTransactionItems(TransactionExecutor.java:103)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:80)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2899)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:110)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:283)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:392)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:9231)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:633)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1026)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at com.agenda.clienti.MainActivity.<init>(MainActivity.kt:45)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at java.lang.Class.newInstance(Native Method)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.AppComponentFactory.instantiateActivity(AppComponentFactory.java:95)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at androidx.core.app.CoreComponentFactory.instantiateActivity(CoreComponentFactory.java:44)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.Instrumentation.newActivity(Instrumentation.java:1462)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4269)
+08-09 18:16:11.699 28978 28978 E AndroidRuntime: 	... 13 more
+08-09 18:16:11.709  1557 29008 W AES     : Exception Log handling...
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: FATAL EXCEPTION: main
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: Process: com.agenda.clienti, PID: 29037
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: java.lang.RuntimeException: Unable to instantiate activity ComponentInfo{com.agenda.clienti/com.agenda.clienti.MainActivity}: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4282)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:4563)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.servertransaction.LaunchActivityItem.execute(LaunchActivityItem.java:222)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeNonLifecycleItem(TransactionExecutor.java:133)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.executeTransactionItems(TransactionExecutor.java:103)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:80)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2899)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:110)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:283)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:392)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:9231)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:633)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1026)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to invoke virtual method 'java.lang.String android.content.Intent.getStringExtra(java.lang.String)' on a null object reference
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at com.agenda.clienti.MainActivity.<init>(MainActivity.kt:45)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at java.lang.Class.newInstance(Native Method)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.AppComponentFactory.instantiateActivity(AppComponentFactory.java:95)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at androidx.core.app.CoreComponentFactory.instantiateActivity(CoreComponentFactory.java:44)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.Instrumentation.newActivity(Instrumentation.java:1462)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4269)
+08-09 18:16:13.774 29037 29037 E AndroidRuntime: 	... 13 more
+08-09 18:16:13.783  1557 29062 W AES     : Exception Log handling...
+08-09 18:16:35.218  3168  8345 W System.err: java.lang.NullPointerException
+08-09 18:16:35.218  3168  8345 W System.err: 	at java.util.Objects.throwNullPointerException(Objects.java:504)
+08-09 18:16:44.803 29234 29280 E PreloadAppReporter: registerContentObserver failed: java.lang.SecurityException: Failed to find provider com.nothing.appservice.preload for user 0; expected to find a valid ContentProvider for this authority
+08-09 18:17:23.907 29397 29397 E NT-Settings: NTConfigManager -> ConfigObserver RuntimeException:java.lang.RuntimeException
+08-09 18:17:23.907 29397 29411 E NtOnlineConfigImpl: java.lang.NullPointerException: Attempt to invoke interface method 'boolean android.database.Cursor.moveToFirst()' on a null object reference
+08-09 18:17:23.916 29397 29413 E NtOnlineConfigImpl: java.lang.NullPointerException: Attempt to invoke interface method 'boolean android.database.Cursor.moveToFirst()' on a null object reference

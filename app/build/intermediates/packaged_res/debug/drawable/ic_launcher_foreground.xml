@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Card border (light gray outline) -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M28,28 L80,28 L80,80 L28,80 Z" />
+
+    <!-- Card shadow (drop shadow, bottom+right) -->
+    <path
+        android:fillColor="#1E293B"
+        android:alpha="0.08"
+        android:pathData="M34,78 L80,78 L80,82 L34,82 Z M78,32 L82,32 L82,76 L78,76 Z" />
+
+    <!-- Calendar card (white) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:alpha="0.97"
+        android:pathData="M30,30 L78,30 L78,78 L30,78 Z" />
+
+    <!-- Calendar header (vibrant blue + shine) -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M30,30 L78,30 L78,42 L30,42 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:alpha="0.25"
+        android:pathData="M30,30 L78,30 L78,34 L30,34 Z" />
+
+    <!-- Grid lines (3 vertical + 2 horizontal dividers) -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:alpha="0.5"
+        android:pathData="M42,42 L43,42 L43,78 L42,78 Z M54,42 L55,42 L55,78 L54,78 Z M66,42 L67,42 L67,78 L66,78 Z M30,54 L78,54 L78,55 L30,55 Z M30,66 L78,66 L78,67 L30,67 Z" />
+
+    <!-- Day dots in header (gray) -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M44,38 A2,2 0 1,1 44,38.01 A2,2 0 0,1 44,38 Z M50,38 A2,2 0 1,1 50,38.01 A2,2 0 0,1 50,38 Z M56,38 A2,2 0 1,1 56,38.01 A2,2 0 0,1 56,38 Z" />
+
+    <!-- Highlighted appointment day (blue) -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M62,38 A3,3 0 1,1 62,38.01 A3,3 0 0,1 62,38 Z" />
+
+    <!-- Appointment badge (green outer + white inner + clock) -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M70,70 A8,8 0 1,1 70,70.01 A8,8 0 0,1 70,70 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:alpha="0.92"
+        android:pathData="M70,70 A5.5,5.5 0 1,1 70,70.01 A5.5,5.5 0 0,1 70,70 Z" />
+    <path
+        android:fillColor="#1E40AF"
+        android:pathData="M70,62 L74,70 L66,72 Z" />
+    <path
+        android:fillColor="#1E40AF"
+        android:pathData="M70,70 A2.5,2.5 0 1,1 70,70.01 A2.5,2.5 0 0,1 70,70 Z" />
+
+</vector>

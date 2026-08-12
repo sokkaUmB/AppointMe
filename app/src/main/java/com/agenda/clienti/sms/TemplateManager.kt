@@ -1,0 +1,117 @@
+package com.agenda.clienti.sms
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.agenda.clienti.domain.model.Appointment
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import java.text.SimpleDateFormat
+import java.util.*
+
+val Context.dataStore by preferencesDataStore(name = "settings")
+
+class TemplateManager(private val context: Context) {
+    companion object {
+        private val TEMPLATE_1 = stringPreferencesKey("template_1")
+        private val TEMPLATE_2 = stringPreferencesKey("template_2")
+        private val TEMPLATE_3 = stringPreferencesKey("template_3")
+        private val TEMPLATE_4 = stringPreferencesKey("template_4")
+        private val ACTIVE_TEMPLATE = intPreferencesKey("active_template")
+
+        // ✅ Nuovo template #1 con il formato richiesto
+        private val DEFAULT_TEMPLATES = listOf(
+            "Ciao {smsName}, ti ricordo l'appuntamento di domani, {day} {dayNumber} alle ore {time}. Ciao e grazie",
+            "Gentile {smsName}, le ricordiamo l'appuntamento del {day} {dayNumber} alle {time}",
+            "Ciao {smsName}, conferma appuntamento per {day} {dayNumber} alle {time}",
+            "Ricordo: {smsName} - {day} {dayNumber} alle {time}"
+        )
+    }
+
+    fun getTemplates(): Flow<Map<Int, String>> {
+        return context.dataStore.data.map { preferences ->
+            mapOf(
+                1 to (preferences[TEMPLATE_1] ?: DEFAULT_TEMPLATES[0]),
+                2 to (preferences[TEMPLATE_2] ?: DEFAULT_TEMPLATES[1]),
+                3 to (preferences[TEMPLATE_3] ?: DEFAULT_TEMPLATES[2]),
+                4 to (preferences[TEMPLATE_4] ?: DEFAULT_TEMPLATES[3])
+            )
+        }
+    }
+
+    suspend fun updateTemplate(index: Int, template: String) {
+        val key = when (index) {
+            1 -> TEMPLATE_1
+            2 -> TEMPLATE_2
+            3 -> TEMPLATE_3
+            4 -> TEMPLATE_4
+            else -> return
+        }
+        context.dataStore.edit { preferences ->
+            preferences[key] = template
+        }
+    }
+
+    suspend fun getActiveTemplate(): String {
+        val activeIndex = context.dataStore.data.map { preferences ->
+            preferences[ACTIVE_TEMPLATE] ?: 1
+        }.first()
+        return getTemplates().first()[activeIndex] ?: DEFAULT_TEMPLATES[0]
+    }
+
+    suspend fun getTemplateById(id: Int): String {
+        return getTemplates().first()[id] ?: DEFAULT_TEMPLATES[0]
+    }
+
+    suspend fun setActiveTemplate(index: Int) {
+        context.dataStore.edit { preferences ->
+            preferences[ACTIVE_TEMPLATE] = index
+        }
+    }
+
+    fun substituteVariables(template: String, appointment: Appointment): String {
+        // Formatta la data in "SABATO 01" (giorno della settimana in MAIUSCOLO + giorno del mese)
+        val cal = Calendar.getInstance().apply { timeInMillis = appointment.dataOra }
+        
+        // Giorno della settimana in italiano MAIUSCOLO
+        val dayName = when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> "LUNEDÌ"
+            Calendar.TUESDAY -> "MARTEDÌ"
+            Calendar.WEDNESDAY -> "MERCOLEDÌ"
+            Calendar.THURSDAY -> "GIOVEDÌ"
+            Calendar.FRIDAY -> "VENERDÌ"
+            Calendar.SATURDAY -> "SABATO"
+            Calendar.SUNDAY -> "DOMENICA"
+            else -> ""
+        }
+        
+        // Numero del giorno (es. 01, 02, ...)
+        val dayNumber = String.format("%02d", cal.get(Calendar.DAY_OF_MONTH))
+        
+        // Nome per SMS (senza uppercase, mantenendo il testo originale)
+        val smsName = if (appointment.clientSmsName.isNotBlank()) {
+            appointment.clientSmsName
+        } else {
+            appointment.clientName
+        }
+        
+        // Data e ora formattate
+        val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.ITALIAN)
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
+        val formattedDate = dateFormat.format(Date(appointment.dataOra))
+        val formattedTime = timeFormat.format(Date(appointment.dataOra))
+        
+        return template
+            .replace("{title}", appointment.title)
+            .replace("{clientName}", appointment.clientName)
+            .replace("{smsName}", smsName)
+            .replace("{day}", dayName)
+            .replace("{dayNumber}", dayNumber)
+            .replace("{date}", formattedDate)
+            .replace("{time}", formattedTime)
+            .replace("{clientPhone}", appointment.clientPhone)
+    }
+}

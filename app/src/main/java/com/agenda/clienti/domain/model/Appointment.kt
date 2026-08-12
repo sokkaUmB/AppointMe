@@ -1,0 +1,53 @@
+package com.agenda.clienti.domain.model
+
+import java.util.Calendar
+import com.agenda.clienti.utils.PhoneUtils
+import java.util.UUID
+
+data class Appointment(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val clientName: String,         // Nome visuale per la rubrica
+    val clientSmsName: String,      // Nome da usare per l'SMS
+    val clientPhone: String,
+    val dataOra: Long,
+    val note: String? = null,
+    val reminderMinutesBefore: Int = 1440,
+    val templateId: Int = 1,
+    val lastModified: Long = System.currentTimeMillis(),
+    val reminderSent: Boolean = false
+) {
+    fun isValid(): Boolean {
+        return title.isNotBlank() &&
+                clientName.isNotBlank() &&
+                clientSmsName.isNotBlank() &&
+                dataOra > 0 &&
+                isValidPhone()
+    }
+
+    fun isValidPhone(): Boolean {
+        return PhoneUtils.isValidPhone(clientPhone)
+    }
+
+    fun getFormattedDate(): String {
+        return android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", dataOra).toString()
+    }
+
+    fun getReminderTime(): Long {
+        return dataOra - (reminderMinutesBefore * 60 * 1000L)
+    }
+
+    fun getFixedTimeReminderTime(fixedHour: Int, fixedMinute: Int): Long {
+        val cal = Calendar.getInstance().apply { timeInMillis = dataOra }
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        cal.set(Calendar.HOUR_OF_DAY, fixedHour)
+        cal.set(Calendar.MINUTE, fixedMinute)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    fun isReminderDue(): Boolean {
+        return !reminderSent && getReminderTime() <= System.currentTimeMillis()
+    }
+}

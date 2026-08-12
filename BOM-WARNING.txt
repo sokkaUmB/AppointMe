@@ -1,0 +1,7 @@
+Warning nuovi dal BOM aggiornato
+Sono comparsi alcuni deprecation warnings di Material 3, ad esempio:
+
+Divider → HorizontalDivider
+ArrowBack → AutoMirrored.Filled.ArrowBack
+ArrowForward → AutoMirrored.Filled.ArrowForward
+Sono solo warning, non errori. Se vuoi, dopo possiamo sistemarli.

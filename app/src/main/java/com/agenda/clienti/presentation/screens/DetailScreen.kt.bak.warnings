@@ -1,0 +1,299 @@
+package com.agenda.clienti.presentation.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Notes
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import com.agenda.clienti.domain.model.Appointment
+import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
+import com.agenda.clienti.utils.SettingsPreferences
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailScreen(
+    navController: NavController,
+    appointmentId: String,
+    viewModel: AppointmentViewModel
+) {
+    val appointments by viewModel.appointments.collectAsState()
+    val appointment = appointments.find { it.id == appointmentId }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val settingsPreferences = remember { SettingsPreferences(context) }
+    val isFixedTimeMode by settingsPreferences.reminderMode.collectAsState(initial = false)
+    val fixedHour by settingsPreferences.fixedHour.collectAsState(initial = 10)
+    val fixedMinute by settingsPreferences.fixedMinute.collectAsState(initial = 0)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Dettaglio Appuntamento") },
+                navigationIcon = {
+                    IconButton(onClick = { navController.navigateUp() }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Indietro")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        navController.navigate("form/edit/$appointmentId")
+                    }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Modifica")
+                    }
+                    IconButton(onClick = {
+                        viewModel.deleteAppointment(appointmentId)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("✅ Appuntamento eliminato")
+                        }
+                        navController.navigateUp()
+                    }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Elimina")
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { paddingValues ->
+        if (appointment == null) {
+            Box(modifier = Modifier.padding(paddingValues)) {
+                Text("Appuntamento non trovato")
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // ===== TITLE =====
+                Text(
+                    text = appointment.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                // ===== INFO CARD =====
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DetailInfoRow(
+                            icon = Icons.Default.Person,
+                            label = "Cliente",
+                            value = appointment.clientName
+                        )
+                        Divider()
+                        DetailInfoRow(
+                            icon = Icons.Default.Call,
+                            label = "Telefono",
+                            value = appointment.clientPhone,
+                            valueColor = MaterialTheme.colorScheme.primary,
+                            onClick = {
+                                if (appointment.clientPhone.isNotBlank()) {
+                                    val intent = Intent(Intent.ACTION_DIAL).apply {
+                                        data = Uri.parse("tel:${appointment.clientPhone}")
+                                    }
+                                    context.startActivity(intent)
+                                } else {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Nessun numero di telefono")
+                                    }
+                                }
+                            }
+                        )
+                        Divider()
+                        DetailInfoRow(
+                            icon = Icons.Default.CalendarToday,
+                            label = "Data",
+                            value = appointment.getFormattedDate()
+                        )
+                        if (!appointment.note.isNullOrBlank()) {
+                            Divider()
+                            DetailInfoRow(
+                                icon = Icons.Default.Notes,
+                                label = "Note",
+                                value = appointment.note!!
+                            )
+                        }
+                    }
+                }
+
+                // ===== REMINDER CARD =====
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccessTime,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Promemoria SMS",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (appointment.reminderSent) {
+                                AssistChip(
+                                    onClick = {},
+                                    label = { Text("Inviato") },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = Color(0xFF4CAF50),
+                                        labelColor = Color.White
+                                    ),
+                                    modifier = Modifier.height(24.dp)
+                                )
+                            } else {
+                                AssistChip(
+                                    onClick = {},
+                                    label = { Text("In attesa") },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = Color(0xFFFF9800),
+                                        labelColor = Color.White
+                                    ),
+                                    modifier = Modifier.height(24.dp)
+                                )
+                            }
+                            Text(
+                                text = if (isFixedTimeMode) {
+                                    "Alle ${String.format("%02d:%02d", fixedHour, fixedMinute)} del giorno prima"
+                                } else {
+                                    "${appointment.reminderMinutesBefore} minuti prima"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    valueColor: Color? = null,
+    onClick: (() -> Unit)? = null
+) {
+    val modifier = if (onClick != null) {
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = "$label:",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor ?: MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
