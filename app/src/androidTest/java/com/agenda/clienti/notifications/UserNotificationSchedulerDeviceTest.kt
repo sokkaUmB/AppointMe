@@ -6,9 +6,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.sms.ReminderTimeLogic
+import com.agenda.clienti.utils.SettingsPreferences
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Calendar
@@ -18,12 +22,38 @@ import java.util.Calendar
  * della notifica all'utente via setAlarmClock funzioni senza permessi
  * exact-alarm e che la cancellazione rimuova l'allarme.
  *
- * Non scrive nel database: legge solo l'elenco appuntamenti per lo staggering.
+ * Imposta esplicitamente le impostazioni che usa (e le ripristina) per essere
+ * indipendente dai valori reali configurati dall'utente sul dispositivo.
+ * Non scrive nel database appuntamenti.
  */
 @RunWith(AndroidJUnit4::class)
 class UserNotificationSchedulerDeviceTest {
 
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val settings = SettingsPreferences(context)
+
+    private var originalEnabled = true
+    private var originalMinutes = 15
+
+    @Before
+    fun saveAndForceSettings() {
+        runBlocking {
+            // NOTA: .first() e non i getter suspend di SettingsPreferences:
+            // quei getter usano collect() sul flusso data di DataStore, che non termina
+            originalEnabled = settings.userNotifEnabled.first()
+            originalMinutes = settings.userNotifMinutesBefore.first()
+            settings.setUserNotifEnabled(true)
+            settings.setUserNotifMinutesBefore(15)
+        }
+    }
+
+    @After
+    fun restoreSettings() {
+        runBlocking {
+            settings.setUserNotifEnabled(originalEnabled)
+            settings.setUserNotifMinutesBefore(originalMinutes)
+        }
+    }
 
     private fun futureAppointment(id: String, daysAhead: Int, minutesBefore: Int): Appointment {
         val cal = Calendar.getInstance().apply {
