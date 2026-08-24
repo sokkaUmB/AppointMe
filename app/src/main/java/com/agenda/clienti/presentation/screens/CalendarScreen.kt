@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.animation.core.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -220,24 +222,26 @@ fun CalendarScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = monthFormat.format(titleDate.time).replaceFirstChar { it.titlecase() },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                },
+                navigationIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { goToPreviousMonth() }) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "Mese precedente")
                         }
-
-                        Text(
-                            text = monthFormat.format(titleDate.time).uppercase(),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable { showMonthPicker = true }
-                        )
-
                         IconButton(onClick = { goToNextMonth() }) {
                             Icon(Icons.Default.ArrowForward, contentDescription = "Mese successivo")
                         }
@@ -357,7 +361,7 @@ fun CalendarScreen(
                 }
             }
 
-            Divider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             if (uiState.isLoading) {
                 Box(
@@ -376,49 +380,79 @@ fun CalendarScreen(
                 set(Calendar.MILLISECOND, 0)
             }
 
-            Row(
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "📋 ${dateFormat.format(selectedDateObj.time)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            navController.navigate("form/date/${selectedDayTimestamp}")
-                        },
-                        modifier = Modifier.size(28.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            Icons.Default.Add,
-                            contentDescription = "Aggiungi",
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
                         )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = dateFormat.format(selectedDateObj.time),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            onClick = {
+                                navController.navigate("form/date/${selectedDayTimestamp}")
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = "Aggiungi",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
+                    Text(
+                        text = "${selectedDayAppointments.size} appuntamenti",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    text = "${selectedDayAppointments.size} appuntamenti",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             if (selectedDayAppointments.isEmpty()) {
+                val iconPulse by rememberInfiniteTransition(label = "calendar_empty_pulse").animateFloat(
+                    initialValue = 1f,
+                    targetValue = 1.15f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1200, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "pulse"
+                )
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
                 ) {
                     Column(
@@ -427,8 +461,15 @@ fun CalendarScreen(
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.EventNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp).graphicsLayer { scaleX = iconPulse; scaleY = iconPulse },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "📭 Nessun appuntamento",
+                            text = "Nessun appuntamento",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
@@ -467,7 +508,7 @@ fun CalendarScreen(
             }
 
             // ========== GIORNO SUCCESSIVO ==========
-            Divider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
             val nextDayDate = Calendar.getInstance().apply {
                 set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
@@ -486,14 +527,16 @@ fun CalendarScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clickable { showNextDay = !showNextDay },
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -505,8 +548,15 @@ fun CalendarScreen(
                             contentDescription = if (showNextDay) "Nascondi" else "Espandi"
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isTodaySelected) "⏭️ Domani (${dateFormat.format(nextDayDate.time)})" else "⏭️ ${dateFormat.format(nextDayDate.time)}",
+                            text = if (isTodaySelected) "Domani (${dateFormat.format(nextDayDate.time)})" else dateFormat.format(nextDayDate.time),
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -558,15 +608,17 @@ fun CalendarScreen(
             }
 
             // ========== MESE CORRENTE ==========
-            Divider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clickable { showMonthAppointments = !showMonthAppointments },
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Row(
@@ -584,10 +636,19 @@ fun CalendarScreen(
                             contentDescription = if (showMonthAppointments) "Nascondi" else "Espandi"
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "📅 ${monthFormat.format(titleDate.time)}",
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = monthFormat.format(titleDate.time),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
                     }
                     Text(
                         text = "${monthAppointments.size} appuntamenti",
@@ -637,7 +698,7 @@ fun CalendarScreen(
             }
 
             // ========== MESE SUCCESSIVO ==========
-            Divider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
             val nextMonthDate = Calendar.getInstance().apply {
                 set(nextMonthYear, nextMonth, 1)
@@ -648,8 +709,10 @@ fun CalendarScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clickable { showNextMonthAppointments = !showNextMonthAppointments },
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Row(
@@ -667,10 +730,19 @@ fun CalendarScreen(
                             contentDescription = if (showNextMonthAppointments) "Nascondi" else "Espandi"
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "📅 ${monthFormat.format(nextMonthDate.time)}",
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = monthFormat.format(nextMonthDate.time),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
                     }
                     Text(
                         text = "${nextMonthAppointments.size} appuntamenti",
@@ -726,11 +798,23 @@ fun CalendarScreen(
     // Dialog selettore mese/anno
     if (showMonthPicker) {
         var tempYear by remember { mutableStateOf(displayYear) }
-        var tempMonth by remember { mutableStateOf(displayMonth) }
 
         AlertDialog(
             onDismissRequest = { showMonthPicker = false },
-            title = { Text("Seleziona mese") },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Seleziona mese",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
             text = {
                 Column {
                     Row(
@@ -739,7 +823,7 @@ fun CalendarScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { tempYear-- }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Anno precedente")
+                             Icon(Icons.Default.ArrowBack, contentDescription = "Anno precedente")
                         }
                         Text(
                             text = tempYear.toString(),
@@ -747,11 +831,11 @@ fun CalendarScreen(
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         IconButton(onClick = { tempYear++ }) {
-                            Icon(Icons.Default.ArrowForward, contentDescription = "Anno successivo")
+                             Icon(Icons.Default.ArrowForward, contentDescription = "Anno successivo")
                         }
                     }
 
-                    Divider(modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
                     val monthNames = listOf(
                         "Gen", "Feb", "Mar", "Apr", "Mag", "Giu",
@@ -824,7 +908,7 @@ fun DayCell(
         modifier = Modifier
             .size(cellSize)
             .padding(2.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
                     isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
@@ -865,7 +949,7 @@ fun DayCell(
                 appointments.take(2).forEach { appointment ->
                     Text(
                         text = "• ${appointment.title.take(4)}",
-                        fontSize = 7.sp,
+                        fontSize = 8.sp,
                         maxLines = 1,
                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
@@ -874,7 +958,7 @@ fun DayCell(
                 if (appointments.size > 2) {
                     Text(
                         text = "+${appointments.size - 2}",
-                        fontSize = 6.sp,
+                        fontSize = 7.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -900,16 +984,20 @@ fun SwipeableAppointmentItem(
         snapshotFlow { dismissState.currentValue }
             .collectLatest { value ->
                 if (value == SwipeToDismissBoxValue.EndToStart && deletedAppointment == null) {
+                    android.util.Log.d("SwipeableAppointmentItem", "dismiss EndToStart id=${appointment.id} title=${appointment.title}")
                     deletedAppointment = appointment
                     val result = snackbarHostState.showSnackbar(
                         message = "Appuntamento eliminato",
                         actionLabel = "Annulla",
                         duration = SnackbarDuration.Short
                     )
+                    android.util.Log.d("SwipeableAppointmentItem", "snackbar result=$result id=${appointment.id}")
                     if (result == SnackbarResult.ActionPerformed) {
+                        android.util.Log.d("SwipeableAppointmentItem", "restore id=${appointment.id}")
                         onRestore(appointment)
                         dismissState.reset()
                     } else {
+                        android.util.Log.d("SwipeableAppointmentItem", "delete id=${appointment.id}")
                         onDelete(appointment.id)
                         dismissState.reset()
                     }
@@ -963,14 +1051,16 @@ fun CompactAppointmentItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
+                .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -992,18 +1082,29 @@ fun CompactAppointmentItem(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
                     )
-                    Text(
-                        text = "👤 ${appointment.clientName}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = appointment.clientName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
             if (appointment.reminderSent) {
-                Text(
-                    text = "✅",
-                    style = MaterialTheme.typography.bodySmall
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "SMS inviato",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

@@ -111,4 +111,14 @@ class BackupManager(private val context: Context) {
             deleted
         }
     }
+
+    suspend fun deleteBackup(file: File): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                file.delete()
+            } catch (e: Exception) {
+                false
+            }
+        }
+    }
 }

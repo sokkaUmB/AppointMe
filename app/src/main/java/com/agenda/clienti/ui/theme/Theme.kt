@@ -22,7 +22,12 @@ private val LightColorScheme = lightColorScheme(
     tertiary = Color(0xFF7D5260),
     background = Color(0xFFFFFBFE),
     surface = Color(0xFFFFFBFE),
-    surfaceVariant = Color(0xFFE7E0EC)
+    surfaceVariant = Color(0xFFE7E0EC),
+    primaryContainer = Color(0xFFEADDFF),
+    secondaryContainer = Color(0xFFE8DEF8),
+    tertiaryContainer = Color(0xFFF8E4E0),
+    surfaceContainerLow = Color(0xFFF7F2FA),
+    surfaceContainerHigh = Color(0xFFE9E5EC)
 )
 
 @Composable

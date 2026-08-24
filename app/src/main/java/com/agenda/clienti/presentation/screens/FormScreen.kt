@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -136,7 +137,6 @@ fun FormScreen(
     var selectedDate by remember { mutableStateOf(editingAppointment?.dataOra ?: initialDate) }
     var reminderMinutes by remember { mutableStateOf(editingAppointment?.reminderMinutesBefore ?: 1440) }
     var reminderInputText by remember { mutableStateOf(reminderMinutes.toString()) }
-    var showReminderMenu by remember { mutableStateOf(false) }
     var defaultReminderMinutes by remember { mutableStateOf(1440) }
     var defaultReminderMinutesLoaded by remember { mutableStateOf(false) }
 
@@ -145,6 +145,11 @@ fun FormScreen(
     var fixedHour by remember { mutableStateOf(10) }
     var fixedMinute by remember { mutableStateOf(0) }
     var showTimePickerDialog by remember { mutableStateOf(false) }
+
+    // ========== OVERRIDE REMINDER PER-APPUNTAMENTO ==========
+    var reminderModeOverride by remember { mutableStateOf<String?>(null) }
+    var customFixedHour by remember { mutableStateOf(10) }
+    var customFixedMinute by remember { mutableStateOf(0) }
 
     // ========== CARICA MODALITÀ REMINDER DALLE IMPOSTAZIONI ==========
     LaunchedEffect(Unit) {
@@ -157,6 +162,16 @@ fun FormScreen(
                 reminderMinutes = defaultReminderMinutes
                 reminderInputText = reminderMinutes.toString()
                 defaultReminderMinutesLoaded = true
+            }
+            // Inizializza override per-appuntamento
+            if (editingAppointment != null) {
+                reminderModeOverride = editingAppointment.reminderModeOverride
+                customFixedHour = editingAppointment.customFixedHour ?: fixedHour
+                customFixedMinute = editingAppointment.customFixedMinute ?: fixedMinute
+            } else {
+                reminderModeOverride = null
+                customFixedHour = fixedHour
+                customFixedMinute = fixedMinute
             }
         } catch (e: Exception) {
             // Usa valori di default
@@ -299,7 +314,10 @@ fun FormScreen(
                 note = note.takeIf { it.isNotBlank() },
                 reminderMinutesBefore = reminderMinutes,
                 templateId = selectedTemplateId,
-                lastModified = System.currentTimeMillis()
+                lastModified = System.currentTimeMillis(),
+                reminderModeOverride = reminderModeOverride,
+                customFixedHour = if (reminderModeOverride == "fixed") customFixedHour else null,
+                customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
             )
             appointmentViewModel.updateAppointment(updatedAppointment)
         } else {
@@ -311,7 +329,10 @@ fun FormScreen(
                 dataOra = selectedDate,
                 note = note.takeIf { it.isNotBlank() },
                 reminderMinutesBefore = reminderMinutes,
-                templateId = selectedTemplateId
+                templateId = selectedTemplateId,
+                reminderModeOverride = reminderModeOverride,
+                customFixedHour = if (reminderModeOverride == "fixed") customFixedHour else null,
+                customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
             )
             appointmentViewModel.addAppointment(newAppointment)
         }
@@ -346,8 +367,6 @@ fun FormScreen(
             } else {
                 // Cerca la prima ora libera a partire dalle 9:00
                 // Un appuntamento è valido se l'ora proposta è almeno 60 minuti dopo l'ultimo appuntamento
-                var found = false
-
                 // Prendi l'ultimo appuntamento (quello più recente)
                 val lastAppointment = dayAppointments.last()
                 val lastCal = Calendar.getInstance().apply { timeInMillis = lastAppointment.dataOra }
@@ -355,8 +374,8 @@ fun FormScreen(
                 val lastMinute = lastCal.get(Calendar.MINUTE)
 
                 // Calcola l'ora successiva (last + 60 minuti)
-                var suggestedHour = lastHour
-                var suggestedMinute = lastMinute + 0
+                var suggestedHour: Int
+                var suggestedMinute: Int
 
                 // Aggiungi 60 minuti
                 var totalMinutes = lastHour * 60 + lastMinute + 60
@@ -476,25 +495,6 @@ fun FormScreen(
         }
     }
 
-    // ========== LAUNCHER PER RUBRICA INTERNA ==========
-    val internalContactLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val data = result.data
-            val selectedName = data?.getStringExtra("client_name") ?: ""
-            val selectedSmsName = data?.getStringExtra("client_sms_name") ?: selectedName
-            val selectedPhone = data?.getStringExtra("client_phone") ?: ""
-
-            if (selectedName.isNotBlank() && selectedPhone.isNotBlank()) {
-                clientName = selectedName
-                clientSmsName = selectedSmsName
-                clientPhone = selectedPhone
-                showClientDropdown = false
-            }
-        }
-    }
-
     val isFormValid = clientName.isNotBlank() &&
                       clientSmsName.isNotBlank() &&
                       clientPhone.isNotBlank() &&
@@ -505,10 +505,23 @@ fun FormScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(if (isEdit) {
-                        if (editingAppointment != null) "Modifica: ${editingAppointment.clientName}"
-                        else "Modifica Appuntamento"
-                    } else "Nuovo Appuntamento")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (isEdit) Icons.Default.Edit else Icons.Default.Event,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = if (isEdit) {
+                                if (editingAppointment != null) "Modifica: ${editingAppointment.clientName}"
+                                else "Modifica Appuntamento"
+                            } else "Nuovo Appuntamento",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -519,11 +532,15 @@ fun FormScreen(
                     if (isEdit && editingAppointment != null) {
                         IconButton(
                             onClick = {
-                                appointmentViewModel.deleteAppointment(appointmentId!!)
+                                appointmentViewModel.deleteAppointment(appointmentId)
                                 navController.navigateUp()
                             }
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Elimina")
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Elimina",
+                                tint = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 }
@@ -541,6 +558,8 @@ fun FormScreen(
             // ========== CLIENTE ==========
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
@@ -549,11 +568,20 @@ fun FormScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "📋 Informazioni cliente",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Informazioni cliente",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 OutlinedTextField(
                     value = clientName,
                     onValueChange = {
@@ -570,6 +598,13 @@ fun FormScreen(
                     label = { Text("Nome Cliente *") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     trailingIcon = {
                         Row {
                             IconButton(
@@ -605,6 +640,13 @@ fun FormScreen(
                     label = { Text("Nome per SMS *") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     supportingText = {
                         Text(
                             text = "Nome breve da usare nei messaggi SMS",
@@ -629,7 +671,7 @@ fun FormScreen(
                                         Column {
                                             Text("📞 ${client.phone}")
                                             if (client.smsName != client.name) {
-                                                Text("📨 SMS: ${client.smsName}", fontSize = 11.sp)
+                                                Text("SMS: ${client.smsName}", fontSize = 11.sp)
                                             }
                                         }
                                     },
@@ -652,6 +694,13 @@ fun FormScreen(
                     label = { Text("Telefono *") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Phone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     isError = !isValidPhoneNumber(clientPhone) && clientPhone.isNotBlank(),
                     supportingText = {
@@ -676,6 +725,13 @@ fun FormScreen(
                     onValueChange = { note = it },
                     label = { Text("Note (opzionale)") },
                     modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Notes,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
                     minLines = 3
                 )
             }
@@ -684,19 +740,30 @@ fun FormScreen(
             // ========== DATA E ORA ==========
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "📅 Data e ora *",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Data e ora",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -791,94 +858,153 @@ fun FormScreen(
             // ========== PROMEMORIA SMS ==========
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Promemoria SMS",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
                     Text(
-                        text = "⏰ Promemoria SMS",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        text = "Modalità invio",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    if (isFixedTimeMode) {
-                        Text(
-                            text = "Invio SMS alle ${String.format("%02d:%02d", fixedHour, fixedMinute)} del giorno prima dell'appuntamento",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = reminderModeOverride == null,
+                            onClick = { reminderModeOverride = null },
+                            label = { Text("Default app") },
+                            modifier = Modifier.weight(1f)
                         )
-                        OutlinedButton(
-                            onClick = { showTimePickerDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.AccessTime, contentDescription = "Modifica ora")
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Modifica orario promemoria")
-                        }
-                    } else {
-                        Text(
-                            text = "Invia promemoria",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        FilterChip(
+                            selected = reminderModeOverride == "fixed",
+                            onClick = { reminderModeOverride = "fixed" },
+                            label = { Text("Orario fisso") },
+                            modifier = Modifier.weight(1f)
                         )
+                        FilterChip(
+                            selected = reminderModeOverride == "minutes_before",
+                            onClick = { reminderModeOverride = "minutes_before" },
+                            label = { Text("Minuti prima") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            presetReminders.forEach { (minutes, label) ->
-                                FilterChip(
-                                    selected = reminderMinutes == minutes,
-                                    onClick = {
-                                        reminderMinutes = minutes
-                                        reminderInputText = minutes.toString()
-                                    },
-                                    label = { Text(label) },
-                                    modifier = Modifier.weight(1f)
+                    when (reminderModeOverride) {
+                        null -> {
+                            if (isFixedTimeMode) {
+                                Text(
+                                    text = "Usa impostazioni app: SMS alle ${String.format("%02d:%02d", fixedHour, fixedMinute)} del giorno prima",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            } else {
+                                Text(
+                                    text = "Usa impostazioni app: ${reminderMinutes} minuti prima",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = reminderInputText,
-                                onValueChange = { newValue ->
-                                    if (newValue.isEmpty()) {
-                                        reminderInputText = ""
-                                        reminderMinutes = 1
-                                    } else {
-                                        val value = newValue.toIntOrNull()
-                                        if (value != null && value > 0) {
-                                            reminderInputText = newValue
-                                            reminderMinutes = value
-                                        }
-                                    }
-                                },
-                                label = { Text("Minuti") },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            )
-
+                        "fixed" -> {
                             Text(
-                                text = if (reminderMinutes >= 60) {
-                                    val hours = reminderMinutes / 60
-                                    val mins = reminderMinutes % 60
-                                    if (mins == 0) "$hours ore" else "$hours ore e $mins minuti"
-                                } else {
-                                    "$reminderMinutes minuti"
-                                },
+                                text = "Invio SMS alle ${String.format("%02d:%02d", customFixedHour, customFixedMinute)} del giorno prima dell'appuntamento",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            OutlinedButton(
+                                onClick = { showTimePickerDialog = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.AccessTime, contentDescription = "Modifica ora")
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Modifica orario promemoria")
+                            }
+                        }
+                        "minutes_before" -> {
+                            Text(
+                                text = "Invia promemoria",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                presetReminders.forEach { (minutes, label) ->
+                                    FilterChip(
+                                        selected = reminderMinutes == minutes,
+                                        onClick = {
+                                            reminderMinutes = minutes
+                                            reminderInputText = minutes.toString()
+                                        },
+                                        label = { Text(label) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = reminderInputText,
+                                    onValueChange = { newValue ->
+                                        if (newValue.isEmpty()) {
+                                            reminderInputText = ""
+                                            reminderMinutes = 1
+                                        } else {
+                                            val value = newValue.toIntOrNull()
+                                            if (value != null && value > 0) {
+                                                reminderInputText = newValue
+                                                reminderMinutes = value
+                                            }
+                                        }
+                                    },
+                                    label = { Text("Minuti") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+
+                                Text(
+                                    text = if (reminderMinutes >= 60) {
+                                        val hours = reminderMinutes / 60
+                                        val mins = reminderMinutes % 60
+                                        if (mins == 0) "$hours ore" else "$hours ore e $mins minuti"
+                                    } else {
+                                        "$reminderMinutes minuti"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -887,18 +1013,29 @@ fun FormScreen(
             // ========== SELEZIONE TEMPLATE SMS ==========
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.2f)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp)
                 ) {
-                    Text(
-                        text = "📝 Template SMS",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Message,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Template SMS",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(4.dp))
 
@@ -947,7 +1084,7 @@ fun FormScreen(
                                     containerColor = if (selectedTemplateId == id)
                                         MaterialTheme.colorScheme.primaryContainer
                                     else
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                                        MaterialTheme.colorScheme.surfaceContainerLow
                                 )
                             ) {
                                 Row(
@@ -1012,17 +1149,26 @@ fun FormScreen(
             }
 
             // ========== ERRORE ==========
-            if (uiState.error != null) {
+            val errorMessage = uiState.error
+            if (errorMessage != null) {
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer
                     )
                 ) {
-                    Text(
-                        text = "❌ ${uiState.error}",
-                        modifier = Modifier.padding(16.dp),
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Error,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = errorMessage,
+                            modifier = Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
                 }
             }
         }
@@ -1123,9 +1269,10 @@ fun FormScreen(
 
     // ========== TIME PICKER PER ORARIO FISSO SUL GIORNO PRIMA ==========
     if (showTimePickerDialog) {
+        val isCustom = reminderModeOverride == "fixed"
         val timePickerState = rememberTimePickerState(
-            initialHour = fixedHour,
-            initialMinute = fixedMinute,
+            initialHour = if (isCustom) customFixedHour else fixedHour,
+            initialMinute = if (isCustom) customFixedMinute else fixedMinute,
             is24Hour = true
         )
 
@@ -1143,11 +1290,16 @@ fun FormScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        fixedHour = timePickerState.hour
-                        fixedMinute = timePickerState.minute
-                        scope.launch {
-                            settingsPreferences.setFixedHour(fixedHour)
-                            settingsPreferences.setFixedMinute(fixedMinute)
+                        if (isCustom) {
+                            customFixedHour = timePickerState.hour
+                            customFixedMinute = timePickerState.minute
+                        } else {
+                            fixedHour = timePickerState.hour
+                            fixedMinute = timePickerState.minute
+                            scope.launch {
+                                settingsPreferences.setFixedHour(fixedHour)
+                                settingsPreferences.setFixedMinute(fixedMinute)
+                            }
                         }
                         showTimePickerDialog = false
                     }

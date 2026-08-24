@@ -5,15 +5,19 @@ package com.agenda.clienti.presentation.screens
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
-import android.provider.DocumentsContract
+import android.content.ContentUris
+import android.provider.MediaStore
+import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -151,66 +155,86 @@ fun SettingsScreen(
         settingsPreferences.backupEnabled.collect { backupEnabled = it }
     }
     
+
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val uri = result.data?.data
             if (uri != null) {
-                isRestoring = true
-                scope.launch {
-                    try {
-                        val file = File(context.cacheDir, "temp_backup.json")
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            file.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
+                val fileName = try {
+                    val cursor = context.contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )
+                    cursor?.use {
+                        if (it.moveToFirst()) {
+                            val nameIndex = it.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)
+                            it.getString(nameIndex) ?: ""
+                        } else {
+                            ""
                         }
-                        val resultImport = backupManager.importData(file)
-                        if (resultImport.isSuccess) {
-                            val importedAppointments = resultImport.getOrNull() ?: emptyList()
-                            importedAppointments.forEach { appointment ->
-                                if (!appointment.reminderSent) {
-                                    try {
-                                        smsScheduler.scheduleReminder(appointment)
-                                    } catch (e: Exception) {
-                                        android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
-                                    }
+                    } ?: ""
+                } catch (e: Exception) {
+                    ""
+                }
+                val isBackupFile = fileName.isNotBlank() && fileName.startsWith("agenda_backup_") && fileName.endsWith(".json")
+                if (isBackupFile) {
+                    isRestoring = true
+                    scope.launch {
+                        try {
+                            val file = File(context.cacheDir, "temp_backup.json")
+                            context.contentResolver.openInputStream(uri)?.use { input ->
+                                file.outputStream().use { output ->
+                                    input.copyTo(output)
                                 }
                             }
-                            backupStatus = "✅ Backup importato con successo!"
-                            backupFiles = backupManager.getBackupFiles()
-                        } else {
-                            backupStatus = "❌ Errore durante l'importazione: ${resultImport.exceptionOrNull()?.message}"
+                            val resultImport = backupManager.importData(file)
+                            if (resultImport.isSuccess) {
+                                val importedAppointments = resultImport.getOrNull() ?: emptyList()
+                                importedAppointments.forEach { appointment ->
+                                    if (!appointment.reminderSent) {
+                                        try {
+                                            smsScheduler.scheduleReminder(appointment)
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
+                                        }
+                                    }
+                                }
+                                backupStatus = "✅ Backup importato con successo!"
+                                backupFiles = backupManager.getBackupFiles()
+                            } else {
+                                backupStatus = "❌ Errore durante l'importazione: ${resultImport.exceptionOrNull()?.message}"
+                            }
+                        } catch (e: Exception) {
+                            backupStatus = "❌ Errore: ${e.message}"
+                        } finally {
+                            isRestoring = false
                         }
-                    } catch (e: Exception) {
-                        backupStatus = "❌ Errore: ${e.message}"
-                    } finally {
-                        isRestoring = false
                     }
+                } else {
+                    backupStatus = "❌ Seleziona un file di backup valido"
                 }
             }
         }
     }
 
-    fun openBackupPicker() {
-        val initialUri = backupFiles.firstOrNull()?.let { file ->
-            androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.provider",
-                file
-            )
-        }
 
+    fun openBackupPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
-            putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
-        filePickerLauncher.launch(Intent.createChooser(intent, "Seleziona backup"))
+        filePickerLauncher.launch(intent)
     }
+
+
 
     fun scheduleDailyBackup() {
         val backupWorkRequest = PeriodicWorkRequestBuilder<BackupWorker>(
@@ -257,18 +281,29 @@ fun SettingsScreen(
             // ========== TEMA ==========
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp)
                     ) {
-                        Text(
-                            text = "🎨 Tema",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Palette,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Tema",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -297,28 +332,43 @@ fun SettingsScreen(
                 }
             }
             
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+            
             // ========== RICERCA ==========
             item {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { navController.navigate("search") }
+                        .clickable { navController.navigate("search") },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = "Cerca")
-                            Text("Cerca appuntamenti", style = MaterialTheme.typography.bodyLarge)
-                        }
-                        Icon(Icons.Default.ArrowForward, contentDescription = "Vai")
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Cerca appuntamenti",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -328,23 +378,34 @@ fun SettingsScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { navController.navigate("statistics") }
+                        .clickable { navController.navigate("statistics") },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Default.Analytics, contentDescription = "Statistiche")
-                            Text("Statistiche", style = MaterialTheme.typography.bodyLarge)
-                        }
-                        Icon(Icons.Default.ArrowForward, contentDescription = "Vai")
+                        Icon(
+                            imageVector = Icons.Default.Analytics,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Statistiche",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -354,40 +415,66 @@ fun SettingsScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { navController.navigate("clients_list") }
+                        .clickable { navController.navigate("clients_list") },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Default.Person, contentDescription = "Rubrica")
-                            Text("Gestione rubrica clienti", style = MaterialTheme.typography.bodyLarge)
-                        }
-                        Icon(Icons.Default.ArrowForward, contentDescription = "Vai")
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Gestione rubrica clienti",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
+            }
+            
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
             
             // ========== BACKUP ==========
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp)
                     ) {
-                        Text(
-                            text = "💾 Backup e Ripristino",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Backup,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Backup e ripristino",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         
                         Spacer(modifier = Modifier.height(8.dp))
                         
@@ -499,25 +586,6 @@ fun SettingsScreen(
                         }
                         
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        val deleted = backupManager.cleanOldBackups(10)
-                                        backupFiles = backupManager.getBackupFiles()
-                                        backupStatus = "✅ Eliminati $deleted backup vecchi"
-                                    } catch (e: Exception) {
-                                        backupStatus = "❌ Errore: ${e.message}"
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !isRestoring
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Elimina backup vecchi")
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Elimina backup vecchi")
-                        }
                     }
                 }
             }
@@ -525,7 +593,9 @@ fun SettingsScreen(
             // ========== BACKUP AUTOMATICO ==========
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -579,10 +649,49 @@ fun SettingsScreen(
                 }
             }
             
+            // ========== GESTIONE BACKUP ==========
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { navController.navigate("backup_management") },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Storage,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "Gestione backup",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+            
             // ========== BATTERY OPTIMIZATION ==========
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp)
@@ -629,19 +738,34 @@ fun SettingsScreen(
                 }
             }
             
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+            
             // ========== MODALITÀ PROMEMORIA ==========
             item {
                 Card(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp)
                     ) {
-                        Text(
-                            text = "⏰ Modalità promemoria SMS",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Modalità promemoria SMS",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
@@ -791,11 +915,20 @@ item {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
-            Text(
-                text = "📝 Template SMS",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Message,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Template SMS",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -820,7 +953,7 @@ item {
                 modifier = Modifier.padding(vertical = 4.dp)
             )
 
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             templates.forEach { (index, template) ->
                 Card(
@@ -828,7 +961,7 @@ item {
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
                 ) {
                     Row(
@@ -870,11 +1003,20 @@ item {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
-            Text(
-                text = "ℹ️ Informazioni",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Informazioni",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -899,6 +1041,63 @@ item {
         }
     }
 
+    // ========== DIALOG MODIFICA TEMPLATE ==========
+    if (showTemplateDialog) {
+        var tempText by remember { mutableStateOf(editedTemplateText) }
+        
+        AlertDialog(
+            onDismissRequest = { showTemplateDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Modifica template",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = tempText,
+                        onValueChange = { tempText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 5,
+                        label = { Text("Testo template") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                templateManager.updateTemplate(selectedTemplateIndex, tempText)
+                                templates = templateManager.getTemplates().first()
+                                showTemplateDialog = false
+                            } catch (e: Exception) {
+                                // Silenzioso
+                            }
+                        }
+                    }
+                ) {
+                    Text("Salva")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTemplateDialog = false }) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
+
     // ========== DIALOG CONFERMA RIPRISTINO BACKUP ==========
     if (showRestoreConfirmDialog && backupToRestore != null) {
         AlertDialog(
@@ -909,7 +1108,20 @@ item {
                     restoreBackupDateTime = null
                 }
             },
-            title = { Text("Conferma ripristino backup") },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Restore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Conferma ripristino backup",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
             text = {
                 Column {
                     Text(
@@ -997,7 +1209,20 @@ item {
 
         AlertDialog(
             onDismissRequest = { showFixedTimePicker = false },
-            title = { Text("Orario promemoria SMS") },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.AccessTime,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Orario promemoria SMS",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
             text = {
                 Box(
                     modifier = Modifier.fillMaxWidth(),

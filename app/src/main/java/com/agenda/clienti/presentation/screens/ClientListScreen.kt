@@ -12,14 +12,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
@@ -113,6 +120,8 @@ fun ClientListScreen(
         showEditDialog = true
     }
 
+    var clientToDelete by remember { mutableStateOf<Client?>(null) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -170,39 +179,11 @@ fun ClientListScreen(
             }
 
             if (clients.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Nessun cliente in rubrica", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Aggiungi clienti dalla rubrica del telefono o manualmente",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (!selectMode) {
-                            Button(onClick = { showAddDialog = true }) {
-                                Text("Aggiungi cliente")
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = { openContactPicker() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                                )
-                            ) {
-                                Icon(Icons.Default.Contacts, contentDescription = "Seleziona")
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Seleziona da rubrica")
-                            }
-                        }
-                    }
-                }
+                EmptyClientListState(
+                    onAddClient = { showAddDialog = true },
+                    onImportContact = { openContactPicker() },
+                    selectMode = selectMode
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -257,7 +238,7 @@ fun ClientListScreen(
                             },
                             onDelete = {
                                 if (!selectMode) {
-                                    clientViewModel.deleteClient(client.id)
+                                    clientToDelete = client
                                 }
                             }
                         )
@@ -267,31 +248,101 @@ fun ClientListScreen(
         }
     }
 
+    // Dialog di conferma eliminazione cliente
+    if (clientToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { clientToDelete = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text(
+                    text = "Elimina cliente",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Text(
+                    text = "Sei sicuro di voler eliminare \"${clientToDelete?.name}\"? Questa azione non può essere annullata.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        clientToDelete?.let { client ->
+                            clientViewModel.deleteClient(client.id)
+                            clientToDelete = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Elimina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { clientToDelete = null }) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
+
     // Dialog per aggiungere cliente manualmente
     if (showAddDialog) {
         var addName by remember { mutableStateOf("") }
         var addSmsName by remember { mutableStateOf("") }
         var addPhone by remember { mutableStateOf("") }
-        
+
         val addPhoneDuplicate = addPhone.isNotBlank() && clients.any { PhoneUtils.normalizePhone(it.phone) == PhoneUtils.normalizePhone(addPhone) }
+        val isAddFormValid = addName.isNotBlank() && addSmsName.isNotBlank() && PhoneUtils.isValidPhone(addPhone) && !addPhoneDuplicate
+
         AlertDialog(
-            onDismissRequest = { 
+            onDismissRequest = {
                 showAddDialog = false
                 addName = ""
                 addSmsName = ""
                 addPhone = ""
             },
-            title = { Text("Nuovo Cliente") },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.PersonAdd,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Nuovo cliente",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
             text = {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(top = 8.dp)
                 ) {
                     OutlinedTextField(
                         value = addName,
                         onValueChange = { addName = it },
                         label = { Text("Nome *") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     )
                     OutlinedTextField(
                         value = addSmsName,
@@ -304,6 +355,13 @@ fun ClientListScreen(
                                 text = "Nome breve da usare nei messaggi",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     )
@@ -322,35 +380,40 @@ fun ClientListScreen(
                                 )
                             } else if (addPhoneDuplicate) {
                                 Text(
-                                    text = "⚠ Numero già presente in rubrica",
+                                    text = "Numero già presente in rubrica",
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     )
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
-                        if (addName.isNotBlank() && addSmsName.isNotBlank() && PhoneUtils.isValidPhone(addPhone) && !addPhoneDuplicate) {
-                            clientViewModel.addClient(
-                                Client(
-                                    name = addName,
-                                    smsName = addSmsName,
-                                    phone = addPhone
-                                )
+                        clientViewModel.addClient(
+                            Client(
+                                name = addName,
+                                smsName = addSmsName,
+                                phone = addPhone
                             )
-                            showAddDialog = false
-                        }
+                        )
+                        showAddDialog = false
                     },
-                    enabled = addName.isNotBlank() && addSmsName.isNotBlank() && PhoneUtils.isValidPhone(addPhone) && !addPhoneDuplicate
+                    enabled = isAddFormValid
                 ) {
                     Text("Salva")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { 
+                TextButton(onClick = {
                     showAddDialog = false
                     addName = ""
                     addSmsName = ""
@@ -367,25 +430,48 @@ fun ClientListScreen(
         val editClient = editingClient
         if (editClient != null) {
         val editPhoneDuplicate = newPhone.isNotBlank() && clients.any { it.id != editClient.id && PhoneUtils.normalizePhone(it.phone) == PhoneUtils.normalizePhone(newPhone) }
+        val isEditFormValid = newName.isNotBlank() && newSmsName.isNotBlank() && PhoneUtils.isValidPhone(newPhone) && !editPhoneDuplicate
+
         AlertDialog(
-            onDismissRequest = { 
+            onDismissRequest = {
                 showEditDialog = false
                 editingClient = null
                 newName = ""
                 newSmsName = ""
                 newPhone = ""
             },
-            title = { Text("Modifica Cliente") },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Modifica cliente",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
             text = {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(top = 8.dp)
                 ) {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
                         label = { Text("Nome *") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     )
                     OutlinedTextField(
                         value = newSmsName,
@@ -398,6 +484,13 @@ fun ClientListScreen(
                                 text = "Nome breve da usare nei messaggi",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     )
@@ -416,35 +509,40 @@ fun ClientListScreen(
                                 )
                             } else if (editPhoneDuplicate) {
                                 Text(
-                                    text = "⚠ Numero già presente in rubrica",
+                                    text = "Numero già presente in rubrica",
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Phone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     )
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
-                        if (newName.isNotBlank() && newSmsName.isNotBlank() && PhoneUtils.isValidPhone(newPhone) && !editPhoneDuplicate) {
-                            val updatedClient = editClient.copy(
-                                name = newName,
-                                smsName = newSmsName,
-                                phone = newPhone
-                            )
-                            clientViewModel.updateClient(updatedClient)
-                            showEditDialog = false
-                            editingClient = null
-                        }
+                        val updatedClient = editClient.copy(
+                            name = newName,
+                            smsName = newSmsName,
+                            phone = newPhone
+                        )
+                        clientViewModel.updateClient(updatedClient)
+                        showEditDialog = false
+                        editingClient = null
                     },
-                    enabled = newName.isNotBlank() && newSmsName.isNotBlank() && PhoneUtils.isValidPhone(newPhone) && !editPhoneDuplicate
+                    enabled = isEditFormValid
                 ) {
-                    Text("Aggiorna")
+                    Text("Salva modifiche")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { 
+                TextButton(onClick = {
                     showEditDialog = false
                     editingClient = null
                     newName = ""
@@ -455,6 +553,103 @@ fun ClientListScreen(
                 }
             }
         )
+        }
+    }
+}
+
+
+@Composable
+private fun EmptyClientListState(
+    onAddClient: () -> Unit,
+    onImportContact: () -> Unit,
+    selectMode: Boolean,
+    iconScale: Float = 1f
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 48.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Icona centrale in un contenitore circolare elevato
+        Card(
+            modifier = Modifier.size(96.dp),
+            shape = CircleShape,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+            elevation = CardDefaults.cardElevation(
+                defaultElevation = 2.dp
+            )
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Contacts,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Text(
+            text = "Nessun cliente in rubrica",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "Aggiungi clienti dalla rubrica del telefono o manualmente",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        if (!selectMode) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = onAddClient,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Aggiungi cliente")
+                }
+
+                OutlinedButton(
+                    onClick = onImportContact,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Contacts,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Seleziona da rubrica")
+                }
+            }
         }
     }
 }
@@ -470,47 +665,96 @@ fun ClientItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { if (selectMode) onSelect() }
+            .clickable { if (selectMode) onSelect() },
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Avatar circolare con iniziale
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = client.name.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
             Column(
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = client.name,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "📞 ${client.phone}",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                if (client.smsName != client.name) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Phone,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "📨 SMS: ${client.smsName}",
+                        text = client.phone,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (client.smsName != client.name) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "SMS: ${client.smsName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
-            
+
             if (!selectMode) {
                 Row {
-                    IconButton(
-                        onClick = onEdit
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Modifica")
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Modifica",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
-                    IconButton(
-                        onClick = onDelete
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Elimina")
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Elimina",
+                            tint = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             }

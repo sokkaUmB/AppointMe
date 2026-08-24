@@ -17,6 +17,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -142,13 +143,20 @@ fun OnboardingScreen(
                         TextButton(onClick = { currentPage-- }) {
                             Text("Indietro")
                         }
-                    }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
             }
         },
         bottomBar = {
             if (currentPage < pages.size - 1) {
-                Surface(shadowElevation = 8.dp) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    tonalElevation = 2.dp,
+                    shadowElevation = 8.dp
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -175,7 +183,11 @@ fun OnboardingScreen(
                     }
                 }
             } else {
-                Surface(shadowElevation = 8.dp) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    tonalElevation = 2.dp,
+                    shadowElevation = 8.dp
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -261,7 +273,20 @@ fun OnboardingScreen(
         
         AlertDialog(
             onDismissRequest = { showFixedTimePicker = false },
-            title = { Text("Orario promemoria SMS") },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.AccessTime,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Orario promemoria SMS",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
             text = {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -300,7 +325,7 @@ fun WelcomeStep(onStart: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            Icons.Default.EventNote,
+            Icons.Default.CalendarToday,
             contentDescription = "Logo",
             modifier = Modifier.size(120.dp),
             tint = MaterialTheme.colorScheme.primary
@@ -310,8 +335,8 @@ fun WelcomeStep(onStart: () -> Unit) {
         
         Text(
             text = "Benvenuto in AppointMe",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold
         )
         
         Spacer(modifier = Modifier.height(16.dp))
@@ -462,6 +487,8 @@ fun PermissionsStep(
             
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
                 )
@@ -490,6 +517,9 @@ fun PermissionsStep(
         
         if (permanentlyDenied) {
             Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer
                 )
@@ -532,6 +562,9 @@ fun PermissionsStep(
             }
         } else if (!requiredGranted && deniedPermissions.isNotEmpty()) {
             Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer
                 )
@@ -572,6 +605,8 @@ fun PermissionItem(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (granted) {
                 MaterialTheme.colorScheme.primaryContainer
@@ -744,6 +779,8 @@ fun ReminderStep(
         
         Card(
             modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             colors = CardDefaults.cardColors(
                 containerColor = if (reminderMode) {
                     MaterialTheme.colorScheme.primaryContainer
@@ -910,6 +947,8 @@ fun BackupStep(
         
         Card(
             modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             colors = CardDefaults.cardColors(
                 containerColor = if (backupEnabled) {
                     MaterialTheme.colorScheme.primaryContainer

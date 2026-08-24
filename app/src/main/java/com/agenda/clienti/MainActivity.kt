@@ -31,6 +31,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.agenda.clienti.backup.BackupWorker
 import com.agenda.clienti.presentation.screens.*
+import com.agenda.clienti.presentation.screens.BackupManagementScreen
 import com.agenda.clienti.presentation.screens.OnboardingScreen
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.presentation.viewmodel.ClientViewModel
@@ -332,6 +333,12 @@ fun AppNavigation(alarmAppointmentId: State<String?>? = null) {
             )
         }
         
+        composable("backup_management") {
+            BackupManagementScreen(
+                navController = navController
+            )
+        }
+
         composable("statistics") {
             StatisticsScreen(
                 navController = navController,

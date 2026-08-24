@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +31,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +41,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.agenda.clienti.domain.model.Appointment
@@ -79,6 +86,8 @@ fun DetailScreen(
     val fixedHour by settingsPreferences.fixedHour.collectAsState(initial = 10)
     val fixedMinute by settingsPreferences.fixedMinute.collectAsState(initial = 0)
 
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -95,11 +104,7 @@ fun DetailScreen(
                         Icon(Icons.Default.Edit, contentDescription = "Modifica")
                     }
                     IconButton(onClick = {
-                        viewModel.deleteAppointment(appointmentId)
-                        scope.launch {
-                            snackbarHostState.showSnackbar("✅ Appuntamento eliminato")
-                        }
-                        navController.navigateUp()
+                        showDeleteConfirm = true
                     }) {
                         Icon(Icons.Default.Delete, contentDescription = "Elimina")
                     }
@@ -109,8 +114,38 @@ fun DetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         if (appointment == null) {
-            Box(modifier = Modifier.padding(paddingValues)) {
-                Text("Appuntamento non trovato")
+
+            val iconPulse by rememberInfiniteTransition(label = "detail_empty_pulse").animateFloat(
+                initialValue = 1f,
+                targetValue = 1.1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "pulse"
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp).graphicsLayer { scaleX = iconPulse; scaleY = iconPulse },
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Appuntamento non trovato",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
             }
         } else {
             Column(
@@ -146,7 +181,7 @@ fun DetailScreen(
                             label = "Cliente",
                             value = appointment.clientName
                         )
-                        Divider()
+                        HorizontalDivider()
                         DetailInfoRow(
                             icon = Icons.Default.Call,
                             label = "Telefono",
@@ -165,14 +200,14 @@ fun DetailScreen(
                                 }
                             }
                         )
-                        Divider()
+                        HorizontalDivider()
                         DetailInfoRow(
                             icon = Icons.Default.CalendarToday,
                             label = "Data",
                             value = appointment.getFormattedDate()
                         )
                         if (!appointment.note.isNullOrBlank()) {
-                            Divider()
+                            HorizontalDivider()
                             DetailInfoRow(
                                 icon = Icons.Default.Notes,
                                 label = "Note",
@@ -239,10 +274,14 @@ fun DetailScreen(
                                 )
                             }
                             Text(
-                                text = if (isFixedTimeMode) {
-                                    "Alle ${String.format("%02d:%02d", fixedHour, fixedMinute)} del giorno prima"
-                                } else {
-                                    "${appointment.reminderMinutesBefore} minuti prima"
+                                text = when (appointment.reminderModeOverride) {
+                                    "fixed" -> "Alle ${String.format("%02d:%02d", appointment.customFixedHour ?: fixedHour, appointment.customFixedMinute ?: fixedMinute)} del giorno prima"
+                                    "minutes_before" -> "${appointment.reminderMinutesBefore} minuti prima"
+                                    else -> if (isFixedTimeMode) {
+                                        "Alle ${String.format("%02d:%02d", fixedHour, fixedMinute)} del giorno prima (impostazioni app)"
+                                    } else {
+                                        "${appointment.reminderMinutesBefore} minuti prima (impostazioni app)"
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -252,6 +291,55 @@ fun DetailScreen(
                 }
             }
         }
+    }
+
+    // Dialog di conferma eliminazione appuntamento
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text(
+                    text = "Elimina appuntamento",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Text(
+                    text = "Sei sicuro di voler eliminare questo appuntamento? Questa azione non può essere annullata.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteAppointment(appointmentId)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Appuntamento eliminato")
+                        }
+                        showDeleteConfirm = false
+                        navController.navigateUp()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Elimina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Annulla")
+                }
+            }
+        )
     }
 }
 
