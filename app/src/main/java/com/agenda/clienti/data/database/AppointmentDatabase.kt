@@ -11,7 +11,7 @@ import com.agenda.clienti.data.model.ClientEntity
 
 @Database(
     entities = [AppointmentEntity::class, ClientEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AppointmentDatabase : RoomDatabase() {
@@ -35,6 +35,18 @@ abstract class AppointmentDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5 -> v6: aggiunge il flag di tracciamento dell'SMS di conferma
+         * immediata con link calendario. NOT NULL con default 0 (false).
+         */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE appointments ADD COLUMN confirmationSmsSent INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppointmentDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -43,7 +55,7 @@ abstract class AppointmentDatabase : RoomDatabase() {
                     "appointment_database"
                 )
                     // Preserva i dati reali degli utenti su v4+
-                    .addMigrations(MIGRATION_4_5)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                     // Rete di sicurezza solo per schemi anteriori alla v4 (storia non ricostruibile)
                     .fallbackToDestructiveMigration()
                     .build()

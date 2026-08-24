@@ -18,7 +18,8 @@ data class Appointment(
     val reminderSent: Boolean = false,
     val reminderModeOverride: String? = null,
     val customFixedHour: Int? = null,
-    val customFixedMinute: Int? = null
+    val customFixedMinute: Int? = null,
+    val confirmationSmsSent: Boolean = false
 ) {
     fun isValid(): Boolean {
         return title.isNotBlank() &&

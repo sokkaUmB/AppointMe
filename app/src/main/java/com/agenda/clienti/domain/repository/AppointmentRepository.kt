@@ -12,6 +12,7 @@ interface AppointmentRepository {
     suspend fun delete(id: String): Result<Unit>
     suspend fun getPendingReminders(): List<Appointment>
     suspend fun markReminderSent(id: String)
+    suspend fun markConfirmationSent(id: String)
     suspend fun getModifiedSince(since: Long): List<Appointment>
     suspend fun search(query: String): List<Appointment>
 }

@@ -134,6 +134,14 @@ fun SettingsScreen(
     var userNotifPermissionGranted by remember { mutableStateOf(true) }
     val userNotificationScheduler = remember { UserNotificationScheduler(context) }
 
+    // SMS di conferma immediata con link calendario
+    var confirmSmsEnabled by remember { mutableStateOf(false) }
+    var confirmReminderHour by remember { mutableStateOf(8) }
+    var confirmReminderMinute by remember { mutableStateOf(30) }
+    var showConfirmTimePicker by remember { mutableStateOf(false) }
+    var confirmIcsBaseUrl by remember { mutableStateOf("") }
+    var isUserEditingIcsUrl by remember { mutableStateOf(false) }
+
     fun resolveSoundName(setting: String?): String = when (setting) {
         null -> "Suono di sistema"
         NotificationHelper.SOUND_SILENT -> "Silenzioso"
@@ -181,6 +189,14 @@ fun SettingsScreen(
         } catch (e: Exception) {
             // Usa valori di default
         }
+        try {
+            confirmSmsEnabled = settingsPreferences.confirmSmsEnabled.first()
+            confirmReminderHour = settingsPreferences.confirmReminderHour.first()
+            confirmReminderMinute = settingsPreferences.confirmReminderMinute.first()
+            confirmIcsBaseUrl = settingsPreferences.confirmIcsBaseUrl.first()
+        } catch (e: Exception) {
+            // Usa valori di default
+        }
         userNotifPermissionGranted = ContextCompat.checkSelfPermission(
             context, Manifest.permission.POST_NOTIFICATIONS
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -188,6 +204,12 @@ fun SettingsScreen(
     
     LaunchedEffect(settingsPreferences) {
         settingsPreferences.backupEnabled.collect { backupEnabled = it }
+    }
+
+    LaunchedEffect(settingsPreferences) {
+        if (!isUserEditingIcsUrl) {
+            settingsPreferences.confirmIcsBaseUrl.collect { confirmIcsBaseUrl = it }
+        }
     }
 
     // Selettore suono notifica promemoria (suoni di sistema, con opzione Silenzioso)
@@ -1117,6 +1139,126 @@ fun SettingsScreen(
                 }
             }
 
+            // ========== SMS DI CONFERMA IMMEDIATA ==========
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Send,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "SMS di conferma immediata",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Al salvataggio di un appuntamento, proponi l'invio immediato di un SMS al cliente con i link per aggiungerlo al proprio calendario",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Proponi SMS di conferma",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = confirmSmsEnabled,
+                                onCheckedChange = { enabled ->
+                                    confirmSmsEnabled = enabled
+                                    scope.launch {
+                                        settingsPreferences.setConfirmSmsEnabled(enabled)
+                                    }
+                                }
+                            )
+                        }
+
+                        if (confirmSmsEnabled) {
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // --- Orario promemoria nel calendario del cliente ---
+                            Text(
+                                text = "Promemoria calendario: ${String.format("%02d:%02d", confirmReminderHour, confirmReminderMinute)} del giorno stesso",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Nota: Google Calendar usa i promemoria predefiniti del destinatario; l'orario è garantito su iPhone (Apple Calendar)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { showConfirmTimePicker = true }
+                            ) {
+                                Icon(Icons.Default.AccessTime, contentDescription = "Modifica orario")
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Modifica orario")
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // --- URL Apps Script per il link iPhone (ICS) ---
+                            Text(
+                                text = "Link iPhone (ICS, opzionale)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Incolla l'URL del tuo Apps Script (vedi apps_script/ISTRUZIONI.md nel progetto). Se vuoto, l'SMS conterrà solo il link Google.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = confirmIcsBaseUrl,
+                                onValueChange = { value ->
+                                    confirmIcsBaseUrl = value
+                                    isUserEditingIcsUrl = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { focusState ->
+                                        if (!focusState.isFocused) {
+                                            isUserEditingIcsUrl = false
+                                            scope.launch {
+                                                settingsPreferences.setConfirmIcsBaseUrl(confirmIcsBaseUrl)
+                                            }
+                                        }
+                                    },
+                                label = { Text("URL Apps Script") },
+                                singleLine = true,
+                                placeholder = { Text("https://script.google.com/…") }
+                            )
+                        }
+                    }
+                }
+            }
+
             // ========== TEMPLATE SMS ==========
 item {
     Card(
@@ -1458,6 +1600,61 @@ item {
             },
             dismissButton = {
                 TextButton(onClick = { showFixedTimePicker = false }) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
+
+    if (showConfirmTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = confirmReminderHour,
+            initialMinute = confirmReminderMinute,
+            is24Hour = true
+        )
+
+        AlertDialog(
+            onDismissRequest = { showConfirmTimePicker = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.AccessTime,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Orario promemoria nel calendario",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmReminderHour = timePickerState.hour
+                        confirmReminderMinute = timePickerState.minute
+                        scope.launch {
+                            settingsPreferences.setConfirmReminderTime(
+                                timePickerState.hour, timePickerState.minute
+                            )
+                        }
+                        showConfirmTimePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmTimePicker = false }) {
                     Text("Annulla")
                 }
             }

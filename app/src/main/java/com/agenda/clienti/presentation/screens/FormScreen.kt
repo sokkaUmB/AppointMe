@@ -34,6 +34,8 @@ import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.domain.model.Client
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.presentation.viewmodel.ClientViewModel
+import com.agenda.clienti.sms.CalendarLinks
+import com.agenda.clienti.sms.ConfirmationSmsSender
 import com.agenda.clienti.sms.TemplateManager
 import com.agenda.clienti.utils.PhoneUtils
 import com.agenda.clienti.utils.SettingsPreferences
@@ -197,6 +199,11 @@ fun FormScreen(
     var isTimeManuallySet by remember { mutableStateOf(false) }
     var showDuplicateClientDialog by remember { mutableStateOf(false) }
 
+    // ========== SMS DI CONFERMA CON LINK CALENDARIO ==========
+    var pendingConfirmAppointment by remember { mutableStateOf<Appointment?>(null) }
+    var pendingConfirmMessage by remember { mutableStateOf("") }
+    val confirmationSmsSender = remember { ConfirmationSmsSender(context) }
+
     val isEdit = appointmentId != null
 
     // ========== CARICA TEMPLATE ==========
@@ -320,6 +327,7 @@ fun FormScreen(
                 customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
             )
             appointmentViewModel.updateAppointment(updatedAppointment)
+            navController.navigateUp()
         } else {
             val newAppointment = Appointment(
                 title = "Appuntamento con $clientName",
@@ -335,8 +343,33 @@ fun FormScreen(
                 customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
             )
             appointmentViewModel.addAppointment(newAppointment)
+
+            // Se l'SMS di conferma è attivo, proponi il dialog invece di uscire subito
+            scope.launch {
+                val enabled = try {
+                    settingsPreferences.confirmSmsEnabled.first()
+                } catch (e: Exception) {
+                    false
+                }
+                if (enabled) {
+                    val reminderHour = settingsPreferences.confirmReminderHour.first()
+                    val reminderMinute = settingsPreferences.confirmReminderMinute.first()
+                    val icsBase = settingsPreferences.confirmIcsBaseUrl.first()
+                    val googleLink = CalendarLinks.googleCalendarLink(
+                        newAppointment, reminderHour, reminderMinute
+                    )
+                    val icsLink = CalendarLinks.icsScriptUrl(
+                        icsBase, newAppointment, reminderHour, reminderMinute
+                    )
+                    pendingConfirmMessage = CalendarLinks.buildConfirmationMessage(
+                        newAppointment, googleLink, icsLink, reminderHour, reminderMinute
+                    )
+                    pendingConfirmAppointment = newAppointment
+                } else {
+                    navController.navigateUp()
+                }
+            }
         }
-        navController.navigateUp()
     }
 
     // ========== SUGGERIMENTO ORARIO AUTOMATICO ==========
@@ -1383,6 +1416,76 @@ fun FormScreen(
                     }
                 ) {
                     Text("No, annulla")
+                }
+            }
+        )
+    }
+
+    // ========== DIALOG SMS DI CONFERMA ==========
+    if (pendingConfirmAppointment != null) {
+        val appointment = pendingConfirmAppointment!!
+        var isSending by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { if (!isSending) {
+                pendingConfirmAppointment = null
+                navController.navigateUp()
+            } },
+            title = { Text("📨 Invia SMS di conferma?") },
+            text = {
+                Column {
+                    Text("Invia subito questo messaggio a ${appointment.clientName} (${appointment.clientPhone})?")
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = pendingConfirmMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                    if (isSending) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            "Invio in corso…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSending,
+                    onClick = {
+                        isSending = true
+                        scope.launch {
+                            val result = confirmationSmsSender.send(appointment, pendingConfirmMessage)
+                            if (result is ConfirmationSmsSender.SendResult.Error) {
+                                Toast.makeText(
+                                    context,
+                                    "SMS non inviato: ${result.reason}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            pendingConfirmAppointment = null
+                            navController.navigateUp()
+                        }
+                    }
+                ) {
+                    Text("Invia")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSending,
+                    onClick = {
+                        pendingConfirmAppointment = null
+                        navController.navigateUp()
+                    }
+                ) {
+                    Text("Non inviare")
                 }
             }
         )

@@ -73,6 +73,10 @@ class AppointmentRepositoryImpl(
         dao.markReminderSent(id)
     }
 
+    override suspend fun markConfirmationSent(id: String) {
+        dao.markConfirmationSent(id)
+    }
+
     override suspend fun getModifiedSince(since: Long): List<Appointment> {
         // Implementazione semplificata - restituisce tutti gli appuntamenti
         return getAll().first()

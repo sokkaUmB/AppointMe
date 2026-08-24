@@ -31,6 +31,12 @@ class SettingsPreferences(private val context: Context) {
         private val USER_NOTIF_MINUTES_BEFORE = intPreferencesKey("user_notif_minutes_before")
         // null = suono notifiche di sistema, "silent" = muto, altrimenti URI del suono
         private val USER_NOTIF_SOUND_URI = stringPreferencesKey("user_notif_sound_uri")
+
+        // SMS di conferma immediata con link calendario
+        private val CONFIRM_SMS_ENABLED = booleanPreferencesKey("confirm_sms_enabled")
+        private val CONFIRM_REMINDER_HOUR = intPreferencesKey("confirm_reminder_hour")
+        private val CONFIRM_REMINDER_MINUTE = intPreferencesKey("confirm_reminder_minute")
+        private val CONFIRM_ICS_BASE_URL = stringPreferencesKey("confirm_ics_base_url")
     }
 
     // Flow per osservare la modalità di invio
@@ -86,6 +92,22 @@ class SettingsPreferences(private val context: Context) {
 
     val userNotifSoundUri: Flow<String?> = context.settingsDataStore.data.map { preferences ->
         preferences[USER_NOTIF_SOUND_URI]
+    }
+
+    val confirmSmsEnabled: Flow<Boolean> = context.settingsDataStore.data.map { preferences ->
+        preferences[CONFIRM_SMS_ENABLED] ?: false
+    }
+
+    val confirmReminderHour: Flow<Int> = context.settingsDataStore.data.map { preferences ->
+        preferences[CONFIRM_REMINDER_HOUR] ?: 8
+    }
+
+    val confirmReminderMinute: Flow<Int> = context.settingsDataStore.data.map { preferences ->
+        preferences[CONFIRM_REMINDER_MINUTE] ?: 30
+    }
+
+    val confirmIcsBaseUrl: Flow<String> = context.settingsDataStore.data.map { preferences ->
+        preferences[CONFIRM_ICS_BASE_URL] ?: ""
     }
 
     // Funzioni per aggiornare le preferenze
@@ -210,6 +232,45 @@ class SettingsPreferences(private val context: Context) {
             preferences[USER_NOTIF_SOUND_URI]
         }.let { flow ->
             var value: String? = null
+            flow.collect { value = it }
+            value
+        }
+    }
+
+    suspend fun setConfirmSmsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[CONFIRM_SMS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setConfirmReminderTime(hour: Int, minute: Int) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[CONFIRM_REMINDER_HOUR] = hour
+            preferences[CONFIRM_REMINDER_MINUTE] = minute
+        }
+    }
+
+    suspend fun setConfirmIcsBaseUrl(url: String) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[CONFIRM_ICS_BASE_URL] = url.trim()
+        }
+    }
+
+    suspend fun getConfirmSmsEnabled(): Boolean {
+        return context.settingsDataStore.data.map { preferences ->
+            preferences[CONFIRM_SMS_ENABLED] ?: false
+        }.let { flow ->
+            var value = false
+            flow.collect { value = it }
+            value
+        }
+    }
+
+    suspend fun getConfirmIcsBaseUrl(): String {
+        return context.settingsDataStore.data.map { preferences ->
+            preferences[CONFIRM_ICS_BASE_URL] ?: ""
+        }.let { flow ->
+            var value = ""
             flow.collect { value = it }
             value
         }

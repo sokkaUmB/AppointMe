@@ -64,7 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
+import com.agenda.clienti.sms.CalendarLinks
+import com.agenda.clienti.sms.ConfirmationSmsSender
 import com.agenda.clienti.utils.SettingsPreferences
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -285,6 +288,91 @@ fun DetailScreen(
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // ===== SMS DI CONFERMA CARD =====
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Call,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "SMS di conferma",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            AssistChip(
+                                onClick = {},
+                                label = {
+                                    Text(if (appointment.confirmationSmsSent) "Inviato" else "Non inviato")
+                                },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (appointment.confirmationSmsSent) Color(0xFF4CAF50) else Color(0xFF9E9E9E),
+                                    labelColor = Color.White
+                                ),
+                                modifier = Modifier.height(24.dp)
+                            )
+                        }
+
+                        var isResending by remember { mutableStateOf(false) }
+                        Button(
+                            enabled = !isResending,
+                            onClick = {
+                                isResending = true
+                                scope.launch {
+                                    try {
+                                        val reminderHour = settingsPreferences.confirmReminderHour.first()
+                                        val reminderMinute = settingsPreferences.confirmReminderMinute.first()
+                                        val icsBase = settingsPreferences.confirmIcsBaseUrl.first()
+                                        val googleLink = CalendarLinks.googleCalendarLink(
+                                            appointment, reminderHour, reminderMinute
+                                        )
+                                        val icsLink = CalendarLinks.icsScriptUrl(
+                                            icsBase, appointment, reminderHour, reminderMinute
+                                        )
+                                        val message = CalendarLinks.buildConfirmationMessage(
+                                            appointment, googleLink, icsLink, reminderHour, reminderMinute
+                                        )
+                                        val result = ConfirmationSmsSender(context)
+                                            .send(appointment, message)
+                                        snackbarHostState.showSnackbar(
+                                            when (result) {
+                                                is ConfirmationSmsSender.SendResult.Success ->
+                                                    "SMS di conferma inviato a ${appointment.clientName}"
+                                                is ConfirmationSmsSender.SendResult.Error ->
+                                                    "SMS non inviato: ${result.reason}"
+                                            }
+                                        )
+                                    } finally {
+                                        isResending = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(
+                                if (appointment.confirmationSmsSent) "Reinvia SMS di conferma"
+                                else "Invia SMS di conferma"
                             )
                         }
                     }
