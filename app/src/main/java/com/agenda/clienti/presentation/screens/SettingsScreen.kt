@@ -3,6 +3,7 @@
 package com.agenda.clienti.presentation.screens
 
 import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.PowerManager
 import android.content.ContentUris
@@ -35,6 +36,8 @@ import androidx.work.WorkManager
 import androidx.navigation.NavController
 import com.agenda.clienti.backup.BackupManager
 import com.agenda.clienti.backup.BackupWorker
+import com.agenda.clienti.notifications.NotificationHelper
+import com.agenda.clienti.notifications.UserNotificationScheduler
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.sms.SmsScheduler
 import com.agenda.clienti.sms.TemplateManager
@@ -121,6 +124,26 @@ fun SettingsScreen(
     var defaultReminderMinutes by remember { mutableStateOf(1440) }
     var defaultReminderMinutesText by remember { mutableStateOf("1440") }
     var isUserEditingReminder by remember { mutableStateOf(false) }
+
+    // Notifica all'utente N minuti prima dell'appuntamento
+    var userNotifEnabled by remember { mutableStateOf(true) }
+    var userNotifMinutesBefore by remember { mutableStateOf(15) }
+    var userNotifMinutesText by remember { mutableStateOf("15") }
+    var userNotifSoundUri by remember { mutableStateOf<String?>(null as String?) }
+    var userNotifSoundName by remember { mutableStateOf("Suono di sistema") }
+    var userNotifPermissionGranted by remember { mutableStateOf(true) }
+    val userNotificationScheduler = remember { UserNotificationScheduler(context) }
+
+    fun resolveSoundName(setting: String?): String = when (setting) {
+        null -> "Suono di sistema"
+        NotificationHelper.SOUND_SILENT -> "Silenzioso"
+        else -> try {
+            RingtoneManager.getRingtone(context, Uri.parse(setting))?.getTitle(context)
+                ?: "Suono personalizzato"
+        } catch (e: Exception) {
+            "Suono personalizzato"
+        }
+    }
     
     LaunchedEffect(settingsPreferences) {
         settingsPreferences.defaultReminderMinutes.collect { 
@@ -149,13 +172,40 @@ fun SettingsScreen(
         } catch (e: Exception) {
             // Usa valori di default
         }
+        try {
+            userNotifEnabled = settingsPreferences.userNotifEnabled.first()
+            userNotifMinutesBefore = settingsPreferences.userNotifMinutesBefore.first()
+            userNotifMinutesText = userNotifMinutesBefore.toString()
+            userNotifSoundUri = settingsPreferences.userNotifSoundUri.first()
+            userNotifSoundName = resolveSoundName(userNotifSoundUri)
+        } catch (e: Exception) {
+            // Usa valori di default
+        }
+        userNotifPermissionGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.POST_NOTIFICATIONS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
     
     LaunchedEffect(settingsPreferences) {
         settingsPreferences.backupEnabled.collect { backupEnabled = it }
     }
-    
 
+    // Selettore suono notifica promemoria (suoni di sistema, con opzione Silenzioso)
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val pickedUri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            val newValue = pickedUri?.toString() ?: NotificationHelper.SOUND_SILENT
+            userNotifSoundUri = newValue
+            userNotifSoundName = resolveSoundName(newValue)
+            scope.launch {
+                settingsPreferences.setUserNotifSoundUri(newValue)
+                NotificationHelper(context).ensureUserReminderChannel()
+            }
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -907,6 +957,166 @@ fun SettingsScreen(
                 }
             }
             
+            // ========== PROMEMORIA APPUNTAMENTO (NOTIFICA UTENTE) ==========
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Alarm,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Promemoria appuntamento",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Ricevi una notifica qualche minuto prima di ogni appuntamento",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Notifica prima dell'appuntamento",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = userNotifEnabled,
+                                onCheckedChange = { enabled ->
+                                    userNotifEnabled = enabled
+                                    scope.launch {
+                                        settingsPreferences.setUserNotifEnabled(enabled)
+                                        if (enabled) {
+                                            userNotificationScheduler.rescheduleAllFuture()
+                                        } else {
+                                            userNotificationScheduler.cancelAllFuture()
+                                        }
+                                    }
+                                }
+                            )
+                        }
+
+                        if (userNotifEnabled) {
+                            if (!userNotifPermissionGranted) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "⚠️ Permesso notifiche non concesso: abilitalo dalle impostazioni di sistema per ricevere gli avvisi.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // --- Anticipo configurabile ---
+                            Text(
+                                text = "Anticipo notifica",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = userNotifMinutesText,
+                                    onValueChange = { value ->
+                                        userNotifMinutesText = value
+                                        val minutes = value.toIntOrNull()
+                                        if (minutes != null && minutes >= 0) {
+                                            userNotifMinutesBefore = minutes
+                                            scope.launch {
+                                                settingsPreferences.setUserNotifMinutesBefore(minutes)
+                                                userNotificationScheduler.rescheduleAllFuture()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    label = { Text("Minuti prima") },
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                                    )
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        val next = (userNotifMinutesText.toIntOrNull() ?: 0) + 5
+                                        userNotifMinutesBefore = next
+                                        userNotifMinutesText = next.toString()
+                                        scope.launch {
+                                            settingsPreferences.setUserNotifMinutesBefore(next)
+                                            userNotificationScheduler.rescheduleAllFuture()
+                                        }
+                                    }
+                                ) {
+                                    Text("+5")
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Verrai avvisato $userNotifMinutesBefore minuti prima di ogni appuntamento",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // --- Suono ---
+                            Text(
+                                text = "Suono notifica",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    val pickIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Scegli suono promemoria")
+                                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                                        val current = userNotifSoundUri
+                                        if (current != null && current != NotificationHelper.SOUND_SILENT) {
+                                            putExtra(
+                                                RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                                                Uri.parse(current)
+                                            )
+                                        }
+                                    }
+                                    ringtonePickerLauncher.launch(pickIntent)
+                                }
+                            ) {
+                                Icon(Icons.Default.MusicNote, contentDescription = "Cambia suono")
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(userNotifSoundName)
+                            }
+                        }
+                    }
+                }
+            }
+
             // ========== TEMPLATE SMS ==========
 item {
     Card(

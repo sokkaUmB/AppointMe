@@ -67,7 +67,7 @@ class SmsScheduler(private val context: Context) {
 
         val showIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("OPEN_APPOINTMENT_ID", appointment.id)
+            putExtra(MainActivity.EXTRA_OPEN_APPOINTMENT_ID, appointment.id)
         }
         val showPendingIntent = PendingIntent.getActivity(
             context,
@@ -78,7 +78,19 @@ class SmsScheduler(private val context: Context) {
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val alarmClockInfo = AlarmManager.AlarmClockInfo(finalTriggerTime, showPendingIntent)
-        alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
+        try {
+            alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
+        } catch (e: SecurityException) {
+            // Alcune ROM (es. MIUI 12) richiedono SCHEDULE_EXACT_ALARM anche per
+            // setAlarmClock: fallback a allarme con finestra di 10 minuti
+            Log.w("SmsScheduler", "setAlarmClock rifiutato, fallback a setWindow", e)
+            alarmManager.setWindow(
+                AlarmManager.RTC_WAKEUP,
+                finalTriggerTime,
+                10 * 60_000L,
+                pendingIntent
+            )
+        }
 
         Log.d("SmsScheduler", "✅ SMS programmato con AlarmManager per ${appointment.clientName} (stagger ${staggerDelay/1000}s)")
     }

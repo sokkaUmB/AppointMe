@@ -8,6 +8,7 @@ import com.agenda.clienti.data.database.AppointmentDatabase
 import com.agenda.clienti.data.repository.AppointmentRepositoryImpl
 import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.domain.repository.AppointmentRepository
+import com.agenda.clienti.notifications.UserNotificationScheduler
 import com.agenda.clienti.sms.SmsScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ class AppointmentViewModel(application: Application) : ViewModel() {
         AppointmentDatabase.getInstance(application).appointmentDao()
     )
     private val smsScheduler = SmsScheduler(application)
+    private val userNotificationScheduler = UserNotificationScheduler(application)
 
     private val _uiState = MutableStateFlow(AppointmentUiState())
     val uiState: StateFlow<AppointmentUiState> = _uiState.asStateFlow()
@@ -70,6 +72,7 @@ class AppointmentViewModel(application: Application) : ViewModel() {
                 if (result.isSuccess) {
                     Log.d("AppViewModel", "✅ Appuntamento salvato, programmo SMS...")
                     scheduleReminder(appointmentToSave)
+                    scheduleUserNotification(appointmentToSave)
                     _uiState.update { it.copy(error = null, success = true) }
                 } else {
                     Log.d("AppViewModel", "❌ Errore salvataggio: ${result.exceptionOrNull()?.message}")
@@ -96,9 +99,11 @@ class AppointmentViewModel(application: Application) : ViewModel() {
                 
                 if (result.isSuccess) {
                     smsScheduler.cancelReminder(updated.id)
+                    userNotificationScheduler.cancelFor(updated.id)
                     if (!updated.reminderSent) {
                         scheduleReminder(updated)
                     }
+                    scheduleUserNotification(updated)
                     _uiState.update { it.copy(error = null, success = true) }
                 } else {
                     _uiState.update { it.copy(error = result.exceptionOrNull()?.message ?: "Errore durante l'aggiornamento", isLoading = false) }
@@ -115,6 +120,7 @@ class AppointmentViewModel(application: Application) : ViewModel() {
             try {
                 _uiState.update { it.copy(isLoading = true, error = null) }
                 smsScheduler.cancelReminder(id)
+                userNotificationScheduler.cancelFor(id)
                 val result = repository.delete(id)
                 android.util.Log.d("AppointmentViewModel", "deleteAppointment result=$result id=$id")
                 if (result.isSuccess) {
@@ -137,6 +143,7 @@ class AppointmentViewModel(application: Application) : ViewModel() {
                 val result = repository.insert(appointment)
                 android.util.Log.d("AppointmentViewModel", "restoreAppointment result=$result id=${appointment.id}")
                 if (result.isSuccess) {
+                    scheduleUserNotification(appointment)
                     _uiState.update { it.copy(error = null, isLoading = false) }
                 } else {
                     _uiState.update { it.copy(error = result.exceptionOrNull()?.message ?: "Errore durante il ripristino", isLoading = false) }
@@ -156,6 +163,14 @@ class AppointmentViewModel(application: Application) : ViewModel() {
         } catch (e: Exception) {
             Log.d("AppViewModel", "❌ Errore programmazione SMS: ${e.message}")
             android.util.Log.e("AppointmentViewModel", "Errore durante la programmazione SMS", e)
+        }
+    }
+
+    private suspend fun scheduleUserNotification(appointment: Appointment) {
+        try {
+            userNotificationScheduler.scheduleFor(appointment)
+        } catch (e: Exception) {
+            android.util.Log.e("AppointmentViewModel", "Errore programmazione notifica utente", e)
         }
     }
 

@@ -55,13 +55,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 
 class MainActivity : ComponentActivity() {
-    
+
+    companion object {
+        const val EXTRA_OPEN_APPOINTMENT_ID = "OPEN_APPOINTMENT_ID"
+    }
+
     private val _alarmAppointmentId = mutableStateOf<String?>(null)
     val alarmAppointmentId: State<String?> = _alarmAppointmentId
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        _alarmAppointmentId.value = intent.getStringExtra("OPEN_APPOINTMENT_ID")
+        _alarmAppointmentId.value = intent.getStringExtra(EXTRA_OPEN_APPOINTMENT_ID)
         
         setContent {
             val themeManager = remember { ThemeManager(this) }
@@ -227,7 +231,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        _alarmAppointmentId.value = intent.getStringExtra("OPEN_APPOINTMENT_ID")
+        _alarmAppointmentId.value = intent.getStringExtra(EXTRA_OPEN_APPOINTMENT_ID)
     }
 }
 

@@ -67,4 +67,12 @@ object ReminderTimeLogic {
         val index = batch.indexOfFirst { it.id == targetId }
         return if (index >= 0) index * STAGGER_STEP_MILLIS else 0L
     }
+
+    /**
+     * Orario di trigger della notifica all'utente: [minutesBefore] minuti prima
+     * dell'appuntamento. Indipendente dalla logica SMS (modalità fissa/override).
+     */
+    fun userNotificationTriggerTime(appointmentDataOra: Long, minutesBefore: Int): Long {
+        return appointmentDataOra - minutesBefore * 60_000L
+    }
 }

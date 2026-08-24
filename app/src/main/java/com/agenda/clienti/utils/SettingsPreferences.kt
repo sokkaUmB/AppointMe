@@ -25,6 +25,12 @@ class SettingsPreferences(private val context: Context) {
         private val BACKUP_FAILURE_COUNT = intPreferencesKey("backup_failure_count")
         private val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         private val DEFAULT_REMINDER_MINUTES = intPreferencesKey("default_reminder_minutes")
+
+        // Notifica all'utente N minuti prima dell'appuntamento
+        private val USER_NOTIF_ENABLED = booleanPreferencesKey("user_notif_enabled")
+        private val USER_NOTIF_MINUTES_BEFORE = intPreferencesKey("user_notif_minutes_before")
+        // null = suono notifiche di sistema, "silent" = muto, altrimenti URI del suono
+        private val USER_NOTIF_SOUND_URI = stringPreferencesKey("user_notif_sound_uri")
     }
 
     // Flow per osservare la modalità di invio
@@ -68,6 +74,18 @@ class SettingsPreferences(private val context: Context) {
 
     val defaultReminderMinutes: Flow<Int> = context.settingsDataStore.data.map { preferences ->
         preferences[DEFAULT_REMINDER_MINUTES] ?: 1440
+    }
+
+    val userNotifEnabled: Flow<Boolean> = context.settingsDataStore.data.map { preferences ->
+        preferences[USER_NOTIF_ENABLED] ?: true
+    }
+
+    val userNotifMinutesBefore: Flow<Int> = context.settingsDataStore.data.map { preferences ->
+        preferences[USER_NOTIF_MINUTES_BEFORE] ?: 15
+    }
+
+    val userNotifSoundUri: Flow<String?> = context.settingsDataStore.data.map { preferences ->
+        preferences[USER_NOTIF_SOUND_URI]
     }
 
     // Funzioni per aggiornare le preferenze
@@ -142,6 +160,58 @@ class SettingsPreferences(private val context: Context) {
     suspend fun setDefaultReminderMinutes(minutes: Int) {
         context.settingsDataStore.edit { preferences ->
             preferences[DEFAULT_REMINDER_MINUTES] = minutes
+        }
+    }
+
+    suspend fun setUserNotifEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[USER_NOTIF_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setUserNotifMinutesBefore(minutes: Int) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[USER_NOTIF_MINUTES_BEFORE] = minutes
+        }
+    }
+
+    suspend fun setUserNotifSoundUri(soundUri: String?) {
+        context.settingsDataStore.edit { preferences ->
+            if (soundUri == null) {
+                preferences.remove(USER_NOTIF_SOUND_URI)
+            } else {
+                preferences[USER_NOTIF_SOUND_URI] = soundUri
+            }
+        }
+    }
+
+    suspend fun getUserNotifEnabled(): Boolean {
+        return context.settingsDataStore.data.map { preferences ->
+            preferences[USER_NOTIF_ENABLED] ?: true
+        }.let { flow ->
+            var value = true
+            flow.collect { value = it }
+            value
+        }
+    }
+
+    suspend fun getUserNotifMinutesBefore(): Int {
+        return context.settingsDataStore.data.map { preferences ->
+            preferences[USER_NOTIF_MINUTES_BEFORE] ?: 15
+        }.let { flow ->
+            var value = 15
+            flow.collect { value = it }
+            value
+        }
+    }
+
+    suspend fun getUserNotifSoundUri(): String? {
+        return context.settingsDataStore.data.map { preferences ->
+            preferences[USER_NOTIF_SOUND_URI]
+        }.let { flow ->
+            var value: String? = null
+            flow.collect { value = it }
+            value
         }
     }
 

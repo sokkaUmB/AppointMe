@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.agenda.clienti.data.database.AppointmentDatabase
 import com.agenda.clienti.data.repository.AppointmentRepositoryImpl
+import com.agenda.clienti.notifications.UserNotificationScheduler
 import com.agenda.clienti.sms.SmsScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,7 @@ class BootReceiver : BroadcastReceiver() {
                     val db = AppointmentDatabase.getInstance(context)
                     val repository = AppointmentRepositoryImpl(db.appointmentDao())
                     val smsScheduler = SmsScheduler(context)
+                    val userNotificationScheduler = UserNotificationScheduler(context)
                     val now = System.currentTimeMillis()
 
                     val futureAppointments = repository.getAll().first()
@@ -46,6 +48,9 @@ class BootReceiver : BroadcastReceiver() {
                             Log.e(TAG, "Errore programmazione reminder per ${appointment.clientName}", e)
                         }
                     }
+
+                    // Notifiche utente: indipendenti dal flag reminderSent
+                    userNotificationScheduler.rescheduleAllFuture()
 
                     Log.d(TAG, "✅ Riprogrammazione promemoria completata")
                 } catch (e: Exception) {

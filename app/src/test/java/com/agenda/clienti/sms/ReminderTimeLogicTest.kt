@@ -195,4 +195,33 @@ class ReminderTimeLogicTest {
 
         assertEquals(0L, delay)
     }
+
+    // ---------- userNotificationTriggerTime ----------
+
+    @Test
+    fun `notifica utente - default 15 minuti prima`() {
+        val dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis
+
+        val trigger = ReminderTimeLogic.userNotificationTriggerTime(dataOra, 15)
+
+        assertEquals(calendar(2026, 9, 25, 8, 45).timeInMillis, trigger)
+    }
+
+    @Test
+    fun `notifica utente - anticipo configurabile a cavallo dell'ora`() {
+        val dataOra = calendar(2026, 9, 25, 0, 10).timeInMillis
+
+        val trigger = ReminderTimeLogic.userNotificationTriggerTime(dataOra, 30)
+
+        assertEquals(calendar(2026, 9, 24, 23, 40).timeInMillis, trigger)
+    }
+
+    @Test
+    fun `notifica utente - anticipo zero coincide con l'appuntamento`() {
+        val dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis
+
+        val trigger = ReminderTimeLogic.userNotificationTriggerTime(dataOra, 0)
+
+        assertEquals(dataOra, trigger)
+    }
 }
