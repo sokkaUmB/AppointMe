@@ -1,9 +1,0 @@
-08-09 18:29:43.762  2404  2404 E NT-PreloadBadgeHelper: registerContentObserver failed: java.lang.SecurityException: Failed to find provider com.nothing.appservice.preload for user 0; expected to find a valid ContentProvider for this authority
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: java.lang.SecurityException: Caller com.agenda.clienti needs to hold android.permission.SCHEDULE_EXACT_ALARM or android.permission.USE_EXACT_ALARM to set exact alarms.
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: 	at android.app.IAlarmManager$Stub$Proxy.set(IAlarmManager.java:340)
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: 	at android.app.AlarmManager.setImpl(AlarmManager.java:1095)
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: 	at android.app.AlarmManager.setImpl(AlarmManager.java:1055)
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: 	at android.app.AlarmManager.setAlarmClock(AlarmManager.java:923)
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: 	at com.agenda.clienti.sms.SmsScheduler.scheduleReminder(SmsScheduler.kt:60)
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: 	at com.android.server.alarm.AlarmManagerService$4.set(AlarmManagerService.java:2879)
-08-09 18:30:06.298  1509  1509 E AppointmentViewModel: 	at android.app.IAlarmManager$Stub.onTransact(IAlarmManager.java:201)

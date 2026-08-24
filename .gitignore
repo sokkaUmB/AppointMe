@@ -4,3 +4,10 @@ build/
 *.apk
 *.iml
 .idea/
+
+# Artefatti di debug da logcat/adb, mai committare
+crash_log*.txt
+crash_appinfo*.txt
+log-swipe.txt
+ui_dump.xml
+sms.txt
