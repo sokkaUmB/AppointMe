@@ -24,7 +24,10 @@ data class AppointmentEntity(
     val reminderMinutesBefore: Int = 1440,
     val templateId: Int = 1,
     val lastModified: Long = System.currentTimeMillis(),
-    val reminderSent: Boolean = false
+    val reminderSent: Boolean = false,
+    val reminderModeOverride: String? = null,
+    val customFixedHour: Int? = null,
+    val customFixedMinute: Int? = null
 ) {
     fun toDomain(): Appointment = Appointment(
         id = id,
@@ -37,7 +40,10 @@ data class AppointmentEntity(
         reminderMinutesBefore = reminderMinutesBefore,
         templateId = templateId,
         lastModified = lastModified,
-        reminderSent = reminderSent
+        reminderSent = reminderSent,
+        reminderModeOverride = reminderModeOverride,
+        customFixedHour = customFixedHour,
+        customFixedMinute = customFixedMinute
     )
 
     companion object {
@@ -52,7 +58,10 @@ data class AppointmentEntity(
             reminderMinutesBefore = appointment.reminderMinutesBefore,
             templateId = appointment.templateId,
             lastModified = appointment.lastModified,
-            reminderSent = appointment.reminderSent
+            reminderSent = appointment.reminderSent,
+            reminderModeOverride = appointment.reminderModeOverride,
+            customFixedHour = appointment.customFixedHour,
+            customFixedMinute = appointment.customFixedMinute
         )
     }
 }
