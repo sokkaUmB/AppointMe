@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 val Context.settingsDataStore by preferencesDataStore(name = "app_settings")
@@ -159,26 +160,6 @@ class SettingsPreferences(private val context: Context) {
         }
     }
 
-    suspend fun getOnboardingCompleted(): Boolean {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[ONBOARDING_COMPLETED] ?: false
-        }.let { flow ->
-            var value = false
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getDefaultReminderMinutes(): Int {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[DEFAULT_REMINDER_MINUTES] ?: 1440
-        }.let { flow ->
-            var value = 1440
-            flow.collect { value = it }
-            value
-        }
-    }
-
     suspend fun setDefaultReminderMinutes(minutes: Int) {
         context.settingsDataStore.edit { preferences ->
             preferences[DEFAULT_REMINDER_MINUTES] = minutes
@@ -207,36 +188,6 @@ class SettingsPreferences(private val context: Context) {
         }
     }
 
-    suspend fun getUserNotifEnabled(): Boolean {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[USER_NOTIF_ENABLED] ?: true
-        }.let { flow ->
-            var value = true
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getUserNotifMinutesBefore(): Int {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[USER_NOTIF_MINUTES_BEFORE] ?: 15
-        }.let { flow ->
-            var value = 15
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getUserNotifSoundUri(): String? {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[USER_NOTIF_SOUND_URI]
-        }.let { flow ->
-            var value: String? = null
-            flow.collect { value = it }
-            value
-        }
-    }
-
     suspend fun setConfirmSmsEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[CONFIRM_SMS_ENABLED] = enabled
@@ -256,98 +207,14 @@ class SettingsPreferences(private val context: Context) {
         }
     }
 
-    suspend fun getConfirmSmsEnabled(): Boolean {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[CONFIRM_SMS_ENABLED] ?: false
-        }.let { flow ->
-            var value = false
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getConfirmIcsBaseUrl(): String {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[CONFIRM_ICS_BASE_URL] ?: ""
-        }.let { flow ->
-            var value = ""
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    // Funzione per ottenere i valori correnti (senza Flow)
-    suspend fun getReminderMode(): Boolean {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[REMINDER_MODE] ?: true
-        }.let { flow ->
-            var value = true
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getFixedHour(): Int {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[FIXED_HOUR] ?: 10
-        }.let { flow ->
-            var value = 10
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getFixedMinute(): Int {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[FIXED_MINUTE] ?: 0
-        }.let { flow ->
-            var value = 0
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getDarkTheme(): Boolean {
-        return context.settingsDataStore.data.map { preferences ->
-            when (preferences[THEME_MODE]) {
-                "dark" -> true
-                "light" -> false
-                else -> preferences[DARK_THEME] ?: false
-            }
-        }.let { flow ->
-            var value = false
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getThemeMode(): String {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[THEME_MODE] ?: "auto"
-        }.let { flow ->
-            var value = "auto"
-            flow.collect { value = it }
-            value
-        }
-    }
-
-    suspend fun getBackupEnabled(): Boolean {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[BACKUP_ENABLED] ?: false
-        }.let { flow ->
-            var value = false
-            flow.collect { value = it }
-            value
-        }
-    }
-
+    /**
+     * Contatore fallimenti backup. Usato da BackupWorker nei percorsi di errore:
+     * usa .first() (il flusso data di DataStore non completa mai, un collect
+     * bloccherebbe il worker per sempre).
+     */
     suspend fun getBackupFailureCount(): Int {
-        return context.settingsDataStore.data.map { preferences ->
-            preferences[BACKUP_FAILURE_COUNT] ?: 0
-        }.let { flow ->
-            var value = 0
-            flow.collect { value = it }
-            value
-        }
+        return context.settingsDataStore.data
+            .map { preferences -> preferences[BACKUP_FAILURE_COUNT] ?: 0 }
+            .first()
     }
 }
