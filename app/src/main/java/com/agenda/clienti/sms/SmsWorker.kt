@@ -3,6 +3,7 @@ package com.agenda.clienti.sms
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.telephony.SmsManager
 import androidx.core.app.ActivityCompat
 import androidx.work.CoroutineWorker
@@ -21,6 +22,7 @@ class SmsWorker(
     companion object {
         const val KEY_APPOINTMENT_ID = "appointment_id"
         const val KEY_TEMPLATE = "template"
+        private const val MAX_ATTEMPTS = 3
     }
 
     override suspend fun doWork(): Result {
@@ -70,11 +72,11 @@ class SmsWorker(
                 // Usa TemplateManager per ottenere il template salvato nell'appuntamento
                 val templateManager = TemplateManager(context)
                 val template = templateManager.getTemplateById(appointment.templateId)
-                
+
                 // Sostituisce le variabili {smsName}, {day}, ecc.
                 val message = templateManager.substituteVariables(template, appointment)
 
-                val smsManager = SmsManager.getDefault()
+                val smsManager = getSmsManager()
                 val parts = smsManager.divideMessage(message)
                 smsManager.sendMultipartTextMessage(
                     appointment.clientPhone,
@@ -94,7 +96,7 @@ class SmsWorker(
             } catch (e: Exception) {
                 android.util.Log.e("SmsWorker", "Errore durante l'invio SMS", e)
                 // Se abbiamo superato il numero massimo di tentativi (3), fallisci definitivamente
-                if (attempt >= 3) {
+                if (attempt >= MAX_ATTEMPTS - 1) {
                     android.util.Log.e("SmsWorker", "Numero massimo di tentativi raggiunto ($attempt). SMS non inviato.")
                     Result.failure()
                 } else {
@@ -102,5 +104,14 @@ class SmsWorker(
                 }
             }
         }
+    }
+
+    private fun getSmsManager(): SmsManager {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            applicationContext.getSystemService(SmsManager::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            SmsManager.getDefault()
+        } ?: throw IllegalStateException("SmsManager non disponibile sul dispositivo")
     }
 }
