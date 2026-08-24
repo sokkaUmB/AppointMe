@@ -38,6 +38,9 @@ class SettingsPreferences(private val context: Context) {
         private val CONFIRM_REMINDER_HOUR = intPreferencesKey("confirm_reminder_hour")
         private val CONFIRM_REMINDER_MINUTE = intPreferencesKey("confirm_reminder_minute")
         private val CONFIRM_ICS_BASE_URL = stringPreferencesKey("confirm_ics_base_url")
+
+        // Servizio nel titolo dell'evento calendario ("Appuntamento <servizio> alle ore HH:mm")
+        private val CONFIRM_EVENT_SERVICE = stringPreferencesKey("confirm_event_service")
     }
 
     // Flow per osservare la modalità di invio
@@ -109,6 +112,10 @@ class SettingsPreferences(private val context: Context) {
 
     val confirmIcsBaseUrl: Flow<String> = context.settingsDataStore.data.map { preferences ->
         preferences[CONFIRM_ICS_BASE_URL] ?: ""
+    }
+
+    val confirmEventService: Flow<String> = context.settingsDataStore.data.map { preferences ->
+        preferences[CONFIRM_EVENT_SERVICE] ?: "mani"
     }
 
     // Funzioni per aggiornare le preferenze
@@ -204,6 +211,12 @@ class SettingsPreferences(private val context: Context) {
     suspend fun setConfirmIcsBaseUrl(url: String) {
         context.settingsDataStore.edit { preferences ->
             preferences[CONFIRM_ICS_BASE_URL] = url.trim()
+        }
+    }
+
+    suspend fun setConfirmEventService(service: String) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[CONFIRM_EVENT_SERVICE] = service.trim()
         }
     }
 

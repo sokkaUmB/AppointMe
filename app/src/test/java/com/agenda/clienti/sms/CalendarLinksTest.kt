@@ -31,7 +31,7 @@ class CalendarLinksTest {
 
     @Test
     fun `link google - contiene action template e date corrette`() {
-        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30)
+        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "mani")
 
         assertTrue(link.startsWith("https://calendar.google.com/calendar/render?"))
         assertTrue(link.contains("action=TEMPLATE"))
@@ -39,11 +39,33 @@ class CalendarLinksTest {
     }
 
     @Test
-    fun `link google - titolo e dettagli sono url-encoded`() {
-        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30)
+    fun `link google - titolo evento con servizio e ora reale`() {
+        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "mani")
 
         val textParam = link.substringAfter("text=").substringBefore("&")
-        assertEquals("Taglio", URLDecoder.decode(textParam, "UTF-8"))
+        assertEquals("Appuntamento mani alle ore 15:30", URLDecoder.decode(textParam, "UTF-8"))
+    }
+
+    @Test
+    fun `link google - servizio personalizzato nel titolo`() {
+        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "pedicure")
+
+        val textParam = link.substringAfter("text=").substringBefore("&")
+        assertEquals("Appuntamento pedicure alle ore 15:30", URLDecoder.decode(textParam, "UTF-8"))
+    }
+
+    @Test
+    fun `link google - servizio vuoto titolo senza doppio spazio`() {
+        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "  ")
+
+        val textParam = link.substringAfter("text=").substringBefore("&")
+        assertEquals("Appuntamento alle ore 15:30", URLDecoder.decode(textParam, "UTF-8"))
+    }
+
+    @Test
+    fun `link google - dettagli sono url-encoded`() {
+        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "mani")
+
         val detailsParam = link.substringAfter("details=")
         val details = URLDecoder.decode(detailsParam, "UTF-8")
         assertTrue(details.contains("promemoria alle 08:30"))
@@ -51,7 +73,7 @@ class CalendarLinksTest {
 
     @Test
     fun `link google - spazi codificati come percent20`() {
-        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30)
+        val link = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "mani")
 
         assertFalse(link.contains("%2B"))
         val detailsParam = link.substringAfter("details=")
@@ -64,18 +86,20 @@ class CalendarLinksTest {
     fun `url ics - costruito da base url con parametri`() {
         val url = CalendarLinks.icsScriptUrl(
             "https://script.google.com/macros/s/ABC123/exec",
-            appointment(), 8, 30
+            appointment(), 8, 30, "mani"
         )
 
         assertTrue(url.startsWith("https://script.google.com/macros/s/ABC123/exec?"))
         assertTrue(url.contains("start=20260926T153000"))
         assertTrue(url.contains("end=20260926T163000"))
         assertTrue(url.contains("reminder=08%3A30"))
+        val titleParam = url.substringAfter("title=").substringBefore("&")
+        assertEquals("Appuntamento mani alle ore 15:30", URLDecoder.decode(titleParam, "UTF-8"))
     }
 
     @Test
     fun `url ics - base vuota restituisce stringa vuota`() {
-        val url = CalendarLinks.icsScriptUrl("", appointment(), 8, 30)
+        val url = CalendarLinks.icsScriptUrl("", appointment(), 8, 30, "mani")
 
         assertEquals("", url)
     }
@@ -84,7 +108,7 @@ class CalendarLinksTest {
     fun `url ics - trailing slash del base url normalizzato`() {
         val url = CalendarLinks.icsScriptUrl(
             "https://script.google.com/macros/s/ABC123/exec/",
-            appointment(), 8, 30
+            appointment(), 8, 30, "mani"
         )
 
         assertFalse(url.contains("exec//?"))
@@ -95,8 +119,8 @@ class CalendarLinksTest {
 
     @Test
     fun `messaggio - contiene frase richiesta nome data ora e link`() {
-        val google = CalendarLinks.googleCalendarLink(appointment(), 8, 30)
-        val ics = CalendarLinks.icsScriptUrl("https://script.example/exec", appointment(), 8, 30)
+        val google = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "mani")
+        val ics = CalendarLinks.icsScriptUrl("https://script.example/exec", appointment(), 8, 30, "mani")
 
         val message = CalendarLinks.buildConfirmationMessage(appointment(), google, ics, 8, 30)
 
@@ -109,7 +133,7 @@ class CalendarLinksTest {
 
     @Test
     fun `messaggio - senza link ics la riga iphone e omessa`() {
-        val google = CalendarLinks.googleCalendarLink(appointment(), 8, 30)
+        val google = CalendarLinks.googleCalendarLink(appointment(), 8, 30, "mani")
 
         val message = CalendarLinks.buildConfirmationMessage(appointment(), google, "", 8, 30)
 

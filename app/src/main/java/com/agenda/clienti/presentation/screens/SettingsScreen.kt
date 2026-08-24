@@ -141,6 +141,8 @@ fun SettingsScreen(
     var showConfirmTimePicker by remember { mutableStateOf(false) }
     var confirmIcsBaseUrl by remember { mutableStateOf("") }
     var isUserEditingIcsUrl by remember { mutableStateOf(false) }
+    var confirmEventService by remember { mutableStateOf("mani") }
+    var isUserEditingService by remember { mutableStateOf(false) }
 
     fun resolveSoundName(setting: String?): String = when (setting) {
         null -> "Suono di sistema"
@@ -194,6 +196,7 @@ fun SettingsScreen(
             confirmReminderHour = settingsPreferences.confirmReminderHour.first()
             confirmReminderMinute = settingsPreferences.confirmReminderMinute.first()
             confirmIcsBaseUrl = settingsPreferences.confirmIcsBaseUrl.first()
+            confirmEventService = settingsPreferences.confirmEventService.first()
         } catch (e: Exception) {
             // Usa valori di default
         }
@@ -1196,6 +1199,45 @@ fun SettingsScreen(
                         }
 
                         if (confirmSmsEnabled) {
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // --- Servizio nel titolo dell'evento calendario ---
+                            Text(
+                                text = "Servizio nel titolo",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (confirmEventService.isBlank()) {
+                                    "Titolo evento: \"Appuntamento alle ore HH:mm\""
+                                } else {
+                                    "Titolo evento: \"Appuntamento $confirmEventService alle ore HH:mm\""
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = confirmEventService,
+                                onValueChange = { value ->
+                                    confirmEventService = value
+                                    isUserEditingService = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { focusState ->
+                                        if (!focusState.isFocused) {
+                                            isUserEditingService = false
+                                            scope.launch {
+                                                settingsPreferences.setConfirmEventService(confirmEventService)
+                                            }
+                                        }
+                                    },
+                                label = { Text("Servizio (es. mani)") },
+                                singleLine = true
+                            )
+
                             Spacer(modifier = Modifier.height(12.dp))
 
                             // --- Orario promemoria nel calendario del cliente ---

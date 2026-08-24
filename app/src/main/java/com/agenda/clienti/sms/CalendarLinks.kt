@@ -24,15 +24,17 @@ object CalendarLinks {
     private const val DEFAULT_DURATION_HOURS = 1
 
     private val dateTimeFormat = SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ITALIAN)
+    private val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
 
     fun googleCalendarLink(
         appointment: Appointment,
         reminderHour: Int,
-        reminderMinute: Int
+        reminderMinute: Int,
+        serviceLabel: String
     ): String {
         val params = mapOf(
             "action" to "TEMPLATE",
-            "text" to eventTitle(appointment),
+            "text" to eventTitle(appointment, serviceLabel),
             "dates" to "${dateTimeFormat.format(Date(appointment.dataOra))}/" +
                 dateTimeFormat.format(Date(endsAt(appointment.dataOra))),
             "details" to eventDetails(appointment, reminderHour, reminderMinute)
@@ -48,13 +50,14 @@ object CalendarLinks {
         baseUrl: String,
         appointment: Appointment,
         reminderHour: Int,
-        reminderMinute: Int
+        reminderMinute: Int,
+        serviceLabel: String
     ): String {
         val base = baseUrl.trim().trimEnd('/')
         if (base.isEmpty()) return ""
 
         val params = mapOf(
-            "title" to eventTitle(appointment),
+            "title" to eventTitle(appointment, serviceLabel),
             "start" to dateTimeFormat.format(Date(appointment.dataOra)),
             "end" to dateTimeFormat.format(Date(endsAt(appointment.dataOra))),
             "reminder" to String.format(Locale.ITALIAN, "%02d:%02d", reminderHour, reminderMinute),
@@ -88,7 +91,20 @@ object CalendarLinks {
         }
     }
 
-    private fun eventTitle(appointment: Appointment): String = appointment.title
+    /**
+     * Titolo dell'evento nel calendario del cliente:
+     * "Appuntamento <servizio> alle ore HH:mm" (HH:mm = ora reale
+     * dell'appuntamento). Con servizio vuoto: "Appuntamento alle ore HH:mm".
+     */
+    private fun eventTitle(appointment: Appointment, serviceLabel: String): String {
+        val time = timeFormat.format(Date(appointment.dataOra))
+        val service = serviceLabel.trim()
+        return if (service.isBlank()) {
+            "Appuntamento alle ore $time"
+        } else {
+            "Appuntamento $service alle ore $time"
+        }
+    }
 
     private fun eventDetails(appointment: Appointment, reminderHour: Int, reminderMinute: Int): String {
         val reminderTime = String.format(Locale.ITALIAN, "%02d:%02d", reminderHour, reminderMinute)
