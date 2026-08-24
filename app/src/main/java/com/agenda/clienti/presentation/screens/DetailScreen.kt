@@ -347,13 +347,13 @@ fun DetailScreen(
                                         val icsBase = settingsPreferences.confirmIcsBaseUrl.first()
                                         val service = settingsPreferences.confirmEventService.first()
                                         val googleLink = CalendarLinks.googleCalendarLink(
-                                            appointment, reminderHour, reminderMinute, service
+                                            appointment, service
                                         )
                                         val icsLink = CalendarLinks.icsScriptUrl(
                                             icsBase, appointment, reminderHour, reminderMinute, service
                                         )
                                         val message = CalendarLinks.buildConfirmationMessage(
-                                            appointment, googleLink, icsLink, reminderHour, reminderMinute
+                                            appointment, googleLink, icsLink
                                         )
                                         val result = ConfirmationSmsSender(context)
                                             .send(appointment, message)

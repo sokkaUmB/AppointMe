@@ -357,13 +357,13 @@ fun FormScreen(
                     val icsBase = settingsPreferences.confirmIcsBaseUrl.first()
                     val service = settingsPreferences.confirmEventService.first()
                     val googleLink = CalendarLinks.googleCalendarLink(
-                        newAppointment, reminderHour, reminderMinute, service
+                        newAppointment, service
                     )
                     val icsLink = CalendarLinks.icsScriptUrl(
                         icsBase, newAppointment, reminderHour, reminderMinute, service
                     )
                     pendingConfirmMessage = CalendarLinks.buildConfirmationMessage(
-                        newAppointment, googleLink, icsLink, reminderHour, reminderMinute
+                        newAppointment, googleLink, icsLink
                     )
                     pendingConfirmAppointment = newAppointment
                 } else {

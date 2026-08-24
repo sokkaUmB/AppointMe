@@ -28,8 +28,6 @@ object CalendarLinks {
 
     fun googleCalendarLink(
         appointment: Appointment,
-        reminderHour: Int,
-        reminderMinute: Int,
         serviceLabel: String
     ): String {
         val params = mapOf(
@@ -37,7 +35,7 @@ object CalendarLinks {
             "text" to eventTitle(appointment, serviceLabel),
             "dates" to "${dateTimeFormat.format(Date(appointment.dataOra))}/" +
                 dateTimeFormat.format(Date(endsAt(appointment.dataOra))),
-            "details" to eventDetails(appointment, reminderHour, reminderMinute)
+            "details" to eventDetails(appointment, serviceLabel)
         )
         return "$GOOGLE_TEMPLATE_URL?${encodeParams(params)}"
     }
@@ -61,7 +59,7 @@ object CalendarLinks {
             "start" to dateTimeFormat.format(Date(appointment.dataOra)),
             "end" to dateTimeFormat.format(Date(endsAt(appointment.dataOra))),
             "reminder" to String.format(Locale.ITALIAN, "%02d:%02d", reminderHour, reminderMinute),
-            "description" to eventDetails(appointment, reminderHour, reminderMinute)
+            "description" to eventDetails(appointment, serviceLabel)
         )
         val separator = if (base.contains("?")) "&" else "?"
         return "$base$separator${encodeParams(params)}"
@@ -70,13 +68,9 @@ object CalendarLinks {
     fun buildConfirmationMessage(
         appointment: Appointment,
         googleLink: String,
-        icsLink: String,
-        reminderHour: Int,
-        reminderMinute: Int
+        icsLink: String
     ): String {
         val dayFormat = SimpleDateFormat("EEEE d MMMM", Locale.ITALIAN)
-        val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
-        val reminderTime = String.format(Locale.ITALIAN, "%02d:%02d", reminderHour, reminderMinute)
 
         return buildString {
             append("Ciao ${appointment.clientSmsName.ifBlank { appointment.clientName }}, ")
@@ -87,7 +81,7 @@ object CalendarLinks {
             if (icsLink.isNotBlank()) {
                 append("iPhone: $icsLink\n")
             }
-            append("Riceverai un promemoria alle $reminderTime del giorno stesso")
+            append("Riceverai un promemoria il giorno stesso")
         }
     }
 
@@ -106,10 +100,17 @@ object CalendarLinks {
         }
     }
 
-    private fun eventDetails(appointment: Appointment, reminderHour: Int, reminderMinute: Int): String {
-        val reminderTime = String.format(Locale.ITALIAN, "%02d:%02d", reminderHour, reminderMinute)
-        return "Promemoria: imposta il promemoria alle $reminderTime del giorno stesso " +
-            "se il tuo calendario usa orari diversi"
+    /**
+     * Descrizione dell'evento nel calendario del cliente.
+     */
+    private fun eventDetails(appointment: Appointment, serviceLabel: String): String {
+        val time = timeFormat.format(Date(appointment.dataOra))
+        val service = serviceLabel.trim()
+        return if (service.isBlank()) {
+            "Promemoria per appuntamento alle ore $time"
+        } else {
+            "Promemoria per appuntamento $service alle ore $time"
+        }
     }
 
     private fun endsAt(dataOra: Long): Long = dataOra + DEFAULT_DURATION_HOURS * 60 * 60 * 1000L
