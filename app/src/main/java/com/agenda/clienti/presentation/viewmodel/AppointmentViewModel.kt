@@ -110,33 +110,39 @@ class AppointmentViewModel(application: Application) : ViewModel() {
     }
 
     fun deleteAppointment(id: String) {
+        android.util.Log.d("AppointmentViewModel", "deleteAppointment id=$id")
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoading = true, error = null) }
                 smsScheduler.cancelReminder(id)
                 val result = repository.delete(id)
+                android.util.Log.d("AppointmentViewModel", "deleteAppointment result=$result id=$id")
                 if (result.isSuccess) {
                     _uiState.update { it.copy(error = null, isLoading = false) }
                 } else {
                     _uiState.update { it.copy(error = result.exceptionOrNull()?.message ?: "Errore durante l'eliminazione", isLoading = false) }
                 }
             } catch (e: Exception) {
+                android.util.Log.d("AppointmentViewModel", "deleteAppointment exception=${e.message} id=$id")
                 _uiState.update { it.copy(error = e.message ?: "Errore durante l'eliminazione", isLoading = false) }
             }
         }
     }
 
     fun restoreAppointment(appointment: Appointment) {
+        android.util.Log.d("AppointmentViewModel", "restoreAppointment id=${appointment.id} title=${appointment.title}")
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoading = true, error = null) }
                 val result = repository.insert(appointment)
+                android.util.Log.d("AppointmentViewModel", "restoreAppointment result=$result id=${appointment.id}")
                 if (result.isSuccess) {
                     _uiState.update { it.copy(error = null, isLoading = false) }
                 } else {
                     _uiState.update { it.copy(error = result.exceptionOrNull()?.message ?: "Errore durante il ripristino", isLoading = false) }
                 }
             } catch (e: Exception) {
+                android.util.Log.d("AppointmentViewModel", "restoreAppointment exception=${e.message} id=${appointment.id}")
                 _uiState.update { it.copy(error = e.message ?: "Errore durante il ripristino", isLoading = false) }
             }
         }
