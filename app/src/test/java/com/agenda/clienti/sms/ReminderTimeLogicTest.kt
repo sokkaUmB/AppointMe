@@ -1,0 +1,198 @@
+package com.agenda.clienti.sms
+
+import com.agenda.clienti.domain.model.Appointment
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.util.Calendar
+
+class ReminderTimeLogicTest {
+
+    private fun calendar(
+        year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0
+    ): Calendar = Calendar.getInstance().apply {
+        clear()
+        set(year, month - 1, day, hour, minute, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+
+    private fun appointment(
+        id: String = "a1",
+        dataOra: Long,
+        reminderMinutesBefore: Int = 1440,
+        reminderSent: Boolean = false,
+        reminderModeOverride: String? = null,
+        customFixedHour: Int? = null,
+        customFixedMinute: Int? = null
+    ) = Appointment(
+        id = id,
+        title = "Test",
+        clientName = "Cliente $id",
+        clientSmsName = "C$id",
+        clientPhone = "+39333000000$id",
+        dataOra = dataOra,
+        reminderMinutesBefore = reminderMinutesBefore,
+        reminderSent = reminderSent,
+        reminderModeOverride = reminderModeOverride,
+        customFixedHour = customFixedHour,
+        customFixedMinute = customFixedMinute
+    )
+
+    // ---------- resolveTriggerTime ----------
+
+    @Test
+    fun `modalita fissa globale - invia il giorno prima all'orario impostato`() {
+        val app = appointment(dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis)
+
+        val trigger = ReminderTimeLogic.resolveTriggerTime(
+            app, globalFixedMode = true, globalFixedHour = 10, globalFixedMinute = 0
+        )
+
+        assertEquals(calendar(2026, 9, 24, 10, 0).timeInMillis, trigger)
+    }
+
+    @Test
+    fun `modalita minuti prima globale - sottrae i minuti dall'appuntamento`() {
+        val dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis
+        val app = appointment(dataOra = dataOra, reminderMinutesBefore = 90)
+
+        val trigger = ReminderTimeLogic.resolveTriggerTime(
+            app, globalFixedMode = false, globalFixedHour = 10, globalFixedMinute = 0
+        )
+
+        assertEquals(dataOra - 90 * 60_000L, trigger)
+    }
+
+    @Test
+    fun `override fisso personalizzato - usa ora e minuto personalizzati ignorando il globale`() {
+        val app = appointment(
+            dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis,
+            reminderModeOverride = "fixed",
+            customFixedHour = 18,
+            customFixedMinute = 30
+        )
+
+        val trigger = ReminderTimeLogic.resolveTriggerTime(
+            app, globalFixedMode = true, globalFixedHour = 10, globalFixedMinute = 0
+        )
+
+        assertEquals(calendar(2026, 9, 24, 18, 30).timeInMillis, trigger)
+    }
+
+    @Test
+    fun `override fisso parziale - ora personalizzata con minuto globale`() {
+        val app = appointment(
+            dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis,
+            reminderModeOverride = "fixed",
+            customFixedHour = 18,
+            customFixedMinute = null
+        )
+
+        val trigger = ReminderTimeLogic.resolveTriggerTime(
+            app, globalFixedMode = true, globalFixedHour = 10, globalFixedMinute = 45
+        )
+
+        assertEquals(calendar(2026, 9, 24, 18, 45).timeInMillis, trigger)
+    }
+
+    @Test
+    fun `override minuti prima - vince sulla modalita fissa globale`() {
+        val dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis
+        val app = appointment(
+            dataOra = dataOra,
+            reminderMinutesBefore = 60,
+            reminderModeOverride = "minutes_before"
+        )
+
+        val trigger = ReminderTimeLogic.resolveTriggerTime(
+            app, globalFixedMode = true, globalFixedHour = 10, globalFixedMinute = 0
+        )
+
+        assertEquals(dataOra - 60 * 60_000L, trigger)
+    }
+
+    @Test
+    fun `orario fisso a cavallo del mese - febbraio non bisestile`() {
+        val app = appointment(dataOra = calendar(2026, 3, 1, 9, 0).timeInMillis)
+
+        val trigger = ReminderTimeLogic.resolveTriggerTime(
+            app, globalFixedMode = true, globalFixedHour = 10, globalFixedMinute = 0
+        )
+
+        assertEquals(calendar(2026, 2, 28, 10, 0).timeInMillis, trigger)
+    }
+
+    // ---------- computeStaggerDelayMillis ----------
+
+    @Test
+    fun `tre appuntamenti stesso trigger - stagger progressivo di 60 secondi`() {
+        val trigger = calendar(2026, 9, 24, 10, 0).timeInMillis
+        val a = appointment(id = "a", dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis)
+        val b = appointment(id = "b", dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis)
+        val c = appointment(id = "c", dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis)
+
+        fun delay(target: Appointment) = ReminderTimeLogic.computeStaggerDelayMillis(
+            listOf(a, b, c), target.id, trigger, true, 10, 0
+        )
+
+        assertEquals(0L, delay(a))
+        assertEquals(60_000L, delay(b))
+        assertEquals(120_000L, delay(c))
+    }
+
+    @Test
+    fun `appuntamenti gia inviati - non consumano slot di staggering`() {
+        val trigger = calendar(2026, 9, 24, 10, 0).timeInMillis
+        val sent = appointment(
+            id = "sent",
+            dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis,
+            reminderSent = true
+        )
+        val target = appointment(id = "t", dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis)
+
+        val delay = ReminderTimeLogic.computeStaggerDelayMillis(
+            listOf(sent, target), target.id, trigger, true, 10, 0
+        )
+
+        assertEquals(0L, delay)
+    }
+
+    @Test
+    fun `appuntamenti con trigger diverso - esclusi dal batch`() {
+        val trigger = calendar(2026, 9, 24, 10, 0).timeInMillis
+        val other = appointment(id = "other", dataOra = calendar(2026, 9, 26, 15, 0).timeInMillis)
+        val target = appointment(id = "t", dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis)
+
+        val delay = ReminderTimeLogic.computeStaggerDelayMillis(
+            listOf(other, target), target.id, trigger, true, 10, 0
+        )
+
+        assertEquals(0L, delay)
+    }
+
+    @Test
+    fun `stesso dataOra - ordine determinato dall'id`() {
+        val trigger = calendar(2026, 9, 24, 10, 0).timeInMillis
+        val dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis
+        val z = appointment(id = "z-target", dataOra = dataOra)
+        val a = appointment(id = "a-first", dataOra = dataOra)
+
+        val delay = ReminderTimeLogic.computeStaggerDelayMillis(
+            listOf(z, a), z.id, trigger, true, 10, 0
+        )
+
+        // "a-first" < "z-target": il target è secondo nel batch
+        assertEquals(60_000L, delay)
+    }
+
+    @Test
+    fun `target non presente nel batch - stagger zero`() {
+        val trigger = calendar(2026, 9, 24, 10, 0).timeInMillis
+        val other = appointment(id = "other", dataOra = calendar(2026, 9, 25, 9, 0).timeInMillis)
+
+        val delay = ReminderTimeLogic.computeStaggerDelayMillis(
+            listOf(other), "inesistente", trigger, true, 10, 0
+        )
+
+        assertEquals(0L, delay)
+    }
+}

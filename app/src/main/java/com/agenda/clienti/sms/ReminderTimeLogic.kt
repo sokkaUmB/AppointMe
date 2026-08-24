@@ -1,0 +1,70 @@
+package com.agenda.clienti.sms
+
+import com.agenda.clienti.domain.model.Appointment
+
+/**
+ * Logica pura (nessuna dipendenza Android) per il calcolo del tempo di trigger
+ * del promemoria SMS e dello staggering tra appuntamenti con lo stesso orario.
+ */
+object ReminderTimeLogic {
+
+    const val STAGGER_STEP_MILLIS = 60_000L
+
+    /**
+     * Risolve l'orario di invio del promemoria per un appuntamento.
+     *
+     * @param globalFixedMode true se l'app è in modalità orario fisso globale
+     * @param globalFixedHour ora fissa globale (usata se non c'è override completo)
+     * @param globalFixedMinute minuto fisso globale
+     */
+    fun resolveTriggerTime(
+        appointment: Appointment,
+        globalFixedMode: Boolean,
+        globalFixedHour: Int,
+        globalFixedMinute: Int
+    ): Long {
+        return when (appointment.reminderModeOverride) {
+            "fixed" -> {
+                val hour = appointment.customFixedHour ?: globalFixedHour
+                val minute = appointment.customFixedMinute ?: globalFixedMinute
+                appointment.getFixedTimeReminderTime(hour, minute)
+            }
+            "minutes_before" -> appointment.getReminderTime()
+            else -> {
+                if (globalFixedMode) {
+                    appointment.getFixedTimeReminderTime(globalFixedHour, globalFixedMinute)
+                } else {
+                    appointment.getReminderTime()
+                }
+            }
+        }
+    }
+
+    /**
+     * Calcola il ritardo di staggering (in ms) per l'appuntamento [targetId]:
+     * 60s per ogni appuntamento precedente nello stesso batch, dove il batch è
+     * l'insieme degli appuntamenti non ancora inviati con lo stesso trigger time,
+     * ordinati per dataOra e poi per id.
+     *
+     * @param baseTriggerTime trigger time di riferimento (già risolto per targetId)
+     */
+    fun computeStaggerDelayMillis(
+        allAppointments: List<Appointment>,
+        targetId: String,
+        baseTriggerTime: Long,
+        globalFixedMode: Boolean,
+        globalFixedHour: Int,
+        globalFixedMinute: Int
+    ): Long {
+        val batch = allAppointments
+            .filter { other ->
+                !other.reminderSent && resolveTriggerTime(
+                    other, globalFixedMode, globalFixedHour, globalFixedMinute
+                ) == baseTriggerTime
+            }
+            .sortedWith(compareBy({ it.dataOra }, { it.id }))
+
+        val index = batch.indexOfFirst { it.id == targetId }
+        return if (index >= 0) index * STAGGER_STEP_MILLIS else 0L
+    }
+}

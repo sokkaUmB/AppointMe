@@ -25,7 +25,14 @@ class SmsScheduler(private val context: Context) {
     )
 
     suspend fun scheduleReminder(appointment: Appointment) {
-        val baseTriggerTime = calculateTriggerTime(appointment)
+        val settings = SettingsPreferences(context)
+        val globalFixedMode = settings.reminderMode.first()
+        val globalFixedHour = settings.fixedHour.first()
+        val globalFixedMinute = settings.fixedMinute.first()
+
+        val baseTriggerTime = ReminderTimeLogic.resolveTriggerTime(
+            appointment, globalFixedMode, globalFixedHour, globalFixedMinute
+        )
         val now = System.currentTimeMillis()
 
         Log.d("SmsScheduler", "📅 scheduleReminder per ${appointment.clientName} (Template ID: ${appointment.templateId})")
@@ -39,15 +46,13 @@ class SmsScheduler(private val context: Context) {
 
         // Calcola lo staggering: 60s per ogni appuntamento precedente nello stesso batch
         val allAppointments = repository.getAll().first()
-        val allWithSameTrigger = allAppointments.filter { other ->
-            !other.reminderSent && calculateTriggerTime(other) == baseTriggerTime
-        }.sortedWith(compareBy({ it.dataOra }, { it.id }))
-
-        val index = allWithSameTrigger.indexOfFirst { it.id == appointment.id }
-        val staggerDelay = if (index >= 0) index * 60_000L else 0L
+        val staggerDelay = ReminderTimeLogic.computeStaggerDelayMillis(
+            allAppointments, appointment.id, baseTriggerTime,
+            globalFixedMode, globalFixedHour, globalFixedMinute
+        )
         val finalTriggerTime = baseTriggerTime + staggerDelay
 
-        Log.d("SmsScheduler", "   index: $index, staggerDelay: $staggerDelay ms")
+        Log.d("SmsScheduler", "   staggerDelay: $staggerDelay ms")
         Log.d("SmsScheduler", "   finalTriggerTime: $finalTriggerTime (${(finalTriggerTime - now) / 60000} minuti)")
 
         val intent = Intent(context, AlarmReceiver::class.java).apply {
@@ -95,35 +100,5 @@ class SmsScheduler(private val context: Context) {
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
         Log.d("SmsScheduler", "❌ Promemoria cancellato per $appointmentId")
-    }
-
-    private suspend fun calculateTriggerTime(appointment: Appointment): Long {
-        val settings = SettingsPreferences(context)
-
-        return when (appointment.reminderModeOverride) {
-            "fixed" -> {
-                val hour = appointment.customFixedHour ?: settings.fixedHour.first()
-                val minute = appointment.customFixedMinute ?: settings.fixedMinute.first()
-                Log.d("SmsScheduler", "   Modalità: ORARIO FISSO PERSONALIZZATO ($hour:$minute del giorno prima)")
-                appointment.getFixedTimeReminderTime(hour, minute)
-            }
-            "minutes_before" -> {
-                Log.d("SmsScheduler", "   Modalità: MINUTI PRIMA PERSONALIZZATI (${appointment.reminderMinutesBefore} min)")
-                appointment.getReminderTime()
-            }
-            else -> {
-                // Nessun override: usa le impostazioni globali dell'app
-                val isFixedTimeMode = settings.reminderMode.first()
-                if (isFixedTimeMode) {
-                    val hour = settings.fixedHour.first()
-                    val minute = settings.fixedMinute.first()
-                    Log.d("SmsScheduler", "   Modalità: ORARIO FISSO GLOBALE ($hour:$minute del giorno prima)")
-                    appointment.getFixedTimeReminderTime(hour, minute)
-                } else {
-                    Log.d("SmsScheduler", "   Modalità: MINUTI PRIMA GLOBALI (${appointment.reminderMinutesBefore} min)")
-                    appointment.getReminderTime()
-                }
-            }
-        }
     }
 }
