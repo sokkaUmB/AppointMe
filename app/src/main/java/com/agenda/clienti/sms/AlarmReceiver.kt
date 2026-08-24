@@ -32,6 +32,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setInputData(inputData)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag(SmsScheduler.WORK_TAG)
+            .addTag("sms_work_$appointmentId")
             .build()
 
         WorkManager.getInstance(context).enqueue(workRequest)
