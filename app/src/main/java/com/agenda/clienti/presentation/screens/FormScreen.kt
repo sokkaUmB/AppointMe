@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -543,7 +544,7 @@ fun FormScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Indietro")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
                     }
                 },
                 actions = {
@@ -745,7 +746,7 @@ fun FormScreen(
                     modifier = Modifier.fillMaxWidth(),
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Notes,
+                            imageVector = Icons.AutoMirrored.Filled.Notes,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1042,7 +1043,7 @@ fun FormScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Message,
+                            imageVector = Icons.AutoMirrored.Filled.Message,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.primary
@@ -1502,11 +1503,11 @@ fun DateOnlyPickerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { year-- }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Anno precedente")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Anno precedente")
                     }
                     Text("$year", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
                     IconButton(onClick = { year++ }) {
-                        Icon(Icons.Default.ArrowForward, contentDescription = "Anno successivo")
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Anno successivo")
                     }
                 }
 
@@ -1519,13 +1520,13 @@ fun DateOnlyPickerDialog(
                     IconButton(onClick = {
                         if (month > 0) month-- else { month = 11; year-- }
                     }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Mese precedente")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Mese precedente")
                     }
                     Text("${monthNames[month]} $year", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
                     IconButton(onClick = {
                         if (month < 11) month++ else { month = 0; year++ }
                     }) {
-                        Icon(Icons.Default.ArrowForward, contentDescription = "Mese successivo")
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Mese successivo")
                     }
                 }
 

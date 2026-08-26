@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.animation.core.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -240,10 +241,10 @@ fun CalendarScreen(
                 navigationIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { goToPreviousMonth() }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Mese precedente")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Mese precedente")
                         }
                         IconButton(onClick = { goToNextMonth() }) {
-                            Icon(Icons.Default.ArrowForward, contentDescription = "Mese successivo")
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Mese successivo")
                         }
                     }
                 },
@@ -462,7 +463,7 @@ fun CalendarScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
-                            imageVector = Icons.Default.EventNote,
+                            imageVector = Icons.AutoMirrored.Filled.EventNote,
                             contentDescription = null,
                             modifier = Modifier.size(40.dp).graphicsLayer { scaleX = iconPulse; scaleY = iconPulse },
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
@@ -823,7 +824,7 @@ fun CalendarScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { tempYear-- }) {
-                             Icon(Icons.Default.ArrowBack, contentDescription = "Anno precedente")
+                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Anno precedente")
                         }
                         Text(
                             text = tempYear.toString(),
@@ -831,7 +832,7 @@ fun CalendarScreen(
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         IconButton(onClick = { tempYear++ }) {
-                             Icon(Icons.Default.ArrowForward, contentDescription = "Anno successivo")
+                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Anno successivo")
                         }
                     }
 

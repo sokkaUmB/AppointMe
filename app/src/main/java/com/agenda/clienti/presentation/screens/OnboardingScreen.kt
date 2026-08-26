@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -476,7 +477,7 @@ fun PermissionsStep(
         Spacer(modifier = Modifier.height(16.dp))
         
         PermissionItem(
-            icon = Icons.Default.Message,
+            icon = Icons.AutoMirrored.Filled.Message,
             title = "SMS",
             description = "Inviare promemoria automatici",
             granted = requiredGranted && !deniedPermissions.contains(Manifest.permission.SEND_SMS)
