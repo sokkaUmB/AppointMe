@@ -869,6 +869,7 @@ fun SettingsScreen(
                                     reminderMode = it
                                     scope.launch {
                                         settingsPreferences.setReminderMode(it)
+                                        smsScheduler.rescheduleAllFuture()
                                     }
                                 }
                             )
@@ -923,6 +924,7 @@ fun SettingsScreen(
                                                 defaultReminderMinutes = minutes
                                                 scope.launch {
                                                     settingsPreferences.setDefaultReminderMinutes(minutes)
+                                                    smsScheduler.rescheduleAllFuture()
                                                 }
                                             }
                                         }
@@ -936,6 +938,7 @@ fun SettingsScreen(
                                                     defaultReminderMinutes = 1
                                                     scope.launch {
                                                         settingsPreferences.setDefaultReminderMinutes(1)
+                                                        smsScheduler.rescheduleAllFuture()
                                                     }
                                                 } else {
                                                     val minutes = defaultReminderMinutesText.toIntOrNull()
@@ -956,6 +959,7 @@ fun SettingsScreen(
                                         defaultReminderMinutesText = next.toString()
                                         scope.launch {
                                             settingsPreferences.setDefaultReminderMinutes(next)
+                                            smsScheduler.rescheduleAllFuture()
                                         }
                                     }
                                 ) {
@@ -1633,6 +1637,7 @@ item {
                         fixedMinute = timePickerState.minute
                         scope.launch {
                             settingsPreferences.setFixedTime(fixedHour, fixedMinute)
+                            smsScheduler.rescheduleAllFuture()
                         }
                         showFixedTimePicker = false
                     }
