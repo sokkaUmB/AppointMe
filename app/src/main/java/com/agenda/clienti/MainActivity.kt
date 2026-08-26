@@ -241,11 +241,26 @@ class MainActivity : ComponentActivity() {
 fun AppNavigation(alarmAppointmentId: State<String?>? = null, onAlarmConsumed: () -> Unit = {}) {
     val navController = rememberNavController()
     val context = LocalContext.current
-    val application = context.applicationContext as android.app.Application
     val appointmentIdFromAlarm = alarmAppointmentId?.value
     
-    val appointmentViewModel = remember { AppointmentViewModel(application) }
-    val clientViewModel = remember { ClientViewModel(application) }
+    val appointmentViewModel: AppointmentViewModel = viewModel(
+        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>, extras: androidx.lifecycle.viewmodel.CreationExtras): T {
+                val app = extras[androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as android.app.Application
+                @Suppress("UNCHECKED_CAST")
+                return AppointmentViewModel(app) as T
+            }
+        }
+    )
+    val clientViewModel: ClientViewModel = viewModel(
+        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>, extras: androidx.lifecycle.viewmodel.CreationExtras): T {
+                val app = extras[androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as android.app.Application
+                @Suppress("UNCHECKED_CAST")
+                return ClientViewModel(app) as T
+            }
+        }
+    )
     val sharedViewModel: SharedViewModel = viewModel()
     
     androidx.compose.runtime.LaunchedEffect(appointmentIdFromAlarm) {
