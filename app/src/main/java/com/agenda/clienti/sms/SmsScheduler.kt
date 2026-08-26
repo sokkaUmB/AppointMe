@@ -113,4 +113,25 @@ class SmsScheduler(private val context: Context) {
         pendingIntent.cancel()
         Log.d("SmsScheduler", "❌ Promemoria cancellato per $appointmentId")
     }
+
+    /**
+     * Riprogramma gli allarmi SMS per tutti gli appuntamenti futuri
+     * non ancora inviati. Ricalcola lo staggering completo.
+     * Usato dopo la cancellazione di un appuntamento.
+     */
+    suspend fun rescheduleAllFuture() {
+        val now = System.currentTimeMillis()
+        val future = repository.getAll().first().filter {
+            it.dataOra > now && !it.reminderSent
+        }
+        future.forEach { appointment ->
+            try {
+                cancelReminder(appointment.id)
+                scheduleReminder(appointment)
+            } catch (e: Exception) {
+                Log.e("SmsScheduler", "Errore riprogrammazione SMS per ${appointment.clientName}", e)
+            }
+        }
+        Log.d("SmsScheduler", "Riprogrammati SMS per ${future.size} appuntamenti futuri")
+    }
 }

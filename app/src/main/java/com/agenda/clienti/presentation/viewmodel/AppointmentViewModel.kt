@@ -124,6 +124,7 @@ class AppointmentViewModel(application: Application) : ViewModel() {
                 val result = repository.delete(id)
                 android.util.Log.d("AppointmentViewModel", "deleteAppointment result=$result id=$id")
                 if (result.isSuccess) {
+                    smsScheduler.rescheduleAllFuture()
                     _uiState.update { it.copy(error = null, isLoading = false) }
                 } else {
                     _uiState.update { it.copy(error = result.exceptionOrNull()?.message ?: "Errore durante l'eliminazione", isLoading = false) }

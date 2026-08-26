@@ -205,7 +205,9 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         Surface(modifier = Modifier.fillMaxSize()) {
-                            AppNavigation(alarmAppointmentId = alarmAppointmentId)
+                            AppNavigation(alarmAppointmentId = alarmAppointmentId) {
+                                _alarmAppointmentId.value = null
+                            }
                         }
                     }
                 }
@@ -236,7 +238,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppNavigation(alarmAppointmentId: State<String?>? = null) {
+fun AppNavigation(alarmAppointmentId: State<String?>? = null, onAlarmConsumed: () -> Unit = {}) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val application = context.applicationContext as android.app.Application
@@ -251,6 +253,7 @@ fun AppNavigation(alarmAppointmentId: State<String?>? = null) {
             navController.navigate("detail/$appointmentIdFromAlarm") {
                 launchSingleTop = true
             }
+            onAlarmConsumed()
         }
     }
     
