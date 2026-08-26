@@ -156,6 +156,12 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                 _uiState.update { it.copy(isLoading = true, error = null) }
                 smsScheduler.cancelReminder(id)
                 userNotificationScheduler.cancelFor(id)
+
+                val appointment = repository.getById(id)
+                if (appointment != null && appointment.reminderSent) {
+                    cancellationSmsSender.send(appointment, appointment.dataOra)
+                }
+
                 val result = repository.delete(id)
                 android.util.Log.d("AppointmentViewModel", "deleteAppointment result=$result id=$id")
                 if (result.isSuccess) {
