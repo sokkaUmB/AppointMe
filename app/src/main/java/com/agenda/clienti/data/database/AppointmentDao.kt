@@ -31,6 +31,12 @@ interface AppointmentDao {
     @Query("UPDATE appointments SET reminderSent = 1 WHERE id = :id")
     suspend fun markReminderSent(id: String)
 
+    @Query("UPDATE appointments SET reminderSent = 0, reminderSentAt = NULL WHERE id = :id")
+    suspend fun resetReminderSent(id: String)
+
+    @Query("UPDATE appointments SET reminderSentAt = :sentAt WHERE id = :id")
+    suspend fun markReminderSentAt(id: String, sentAt: Long)
+
     @Query("UPDATE appointments SET confirmationSmsSent = 1 WHERE id = :id")
     suspend fun markConfirmationSent(id: String)
 

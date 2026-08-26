@@ -311,7 +311,7 @@ fun FormScreen(
                 customFixedHour = if (reminderModeOverride == "fixed") customFixedHour else null,
                 customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
             )
-            appointmentViewModel.updateAppointment(updatedAppointment)
+            appointmentViewModel.updateAppointment(updatedAppointment, editingAppointment!!.dataOra)
             navController.navigateUp()
         } else {
             val newAppointment = Appointment(

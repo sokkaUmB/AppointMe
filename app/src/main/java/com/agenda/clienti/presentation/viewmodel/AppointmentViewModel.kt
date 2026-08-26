@@ -10,6 +10,7 @@ import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.domain.repository.AppointmentRepository
 import com.agenda.clienti.notifications.UserNotificationScheduler
 import com.agenda.clienti.sms.SmsScheduler
+import com.agenda.clienti.sms.CancellationSmsSender
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +25,7 @@ class AppointmentViewModel(application: Application) : ViewModel() {
         AppointmentDatabase.getInstance(application).appointmentDao()
     )
     private val smsScheduler = SmsScheduler(application)
+    private val cancellationSmsSender = CancellationSmsSender(application)
     private val userNotificationScheduler = UserNotificationScheduler(application)
 
     private val _uiState = MutableStateFlow(AppointmentUiState())
@@ -101,7 +103,7 @@ class AppointmentViewModel(application: Application) : ViewModel() {
         }
     }
 
-    fun updateAppointment(appointment: Appointment) {
+    fun updateAppointment(appointment: Appointment, oldDataOra: Long = appointment.dataOra) {
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoading = true, error = null) }
@@ -116,9 +118,18 @@ class AppointmentViewModel(application: Application) : ViewModel() {
                 if (result.isSuccess) {
                     smsScheduler.cancelReminder(updated.id)
                     userNotificationScheduler.cancelFor(updated.id)
-                    if (!updated.reminderSent) {
+
+                    val dateChanged = oldDataOra != updated.dataOra
+
+                    if (updated.reminderSent && dateChanged) {
+                        cancellationSmsSender.send(updated, oldDataOra)
+                        repository.resetReminderSent(updated.id)
+                        val resetAppointment = updated.copy(reminderSent = false, reminderSentAt = null)
+                        scheduleReminder(resetAppointment)
+                    } else if (!updated.reminderSent) {
                         scheduleReminder(updated)
                     }
+
                     scheduleUserNotification(updated)
                     _uiState.update { it.copy(error = null, success = true) }
                 } else {

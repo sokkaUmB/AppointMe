@@ -11,6 +11,8 @@ interface AppointmentRepository {
     suspend fun update(appointment: Appointment): Result<Unit>
     suspend fun delete(id: String): Result<Unit>
     suspend fun markReminderSent(id: String)
+    suspend fun resetReminderSent(id: String)
+    suspend fun markReminderSentAt(id: String, sentAt: Long)
     suspend fun markConfirmationSent(id: String)
     suspend fun search(query: String): List<Appointment>
 }

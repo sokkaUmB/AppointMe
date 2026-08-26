@@ -86,7 +86,7 @@ class SmsWorker(
                     null
                 )
 
-                repository.markReminderSent(appointment.id)
+                repository.markReminderSentAt(appointment.id, System.currentTimeMillis())
                 
                 notificationHelper.showSmsSentNotification(appointment.clientSmsName)
                 

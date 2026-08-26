@@ -68,6 +68,14 @@ class AppointmentRepositoryImpl(
         dao.markReminderSent(id)
     }
 
+    override suspend fun resetReminderSent(id: String) {
+        dao.resetReminderSent(id)
+    }
+
+    override suspend fun markReminderSentAt(id: String, sentAt: Long) {
+        dao.markReminderSentAt(id, sentAt)
+    }
+
     override suspend fun markConfirmationSent(id: String) {
         dao.markConfirmationSent(id)
     }

@@ -277,13 +277,29 @@ fun DetailScreen(
                                 )
                             }
                             Text(
-                                text = when (appointment.reminderModeOverride) {
-                                    "fixed" -> "Alle ${String.format("%02d:%02d", appointment.customFixedHour ?: fixedHour, appointment.customFixedMinute ?: fixedMinute)} del giorno prima"
-                                    "minutes_before" -> "${appointment.reminderMinutesBefore} minuti prima"
-                                    else -> if (isFixedTimeMode) {
-                                        "Alle ${String.format("%02d:%02d", fixedHour, fixedMinute)} del giorno prima (impostazioni app)"
-                                    } else {
-                                        "${appointment.reminderMinutesBefore} minuti prima (impostazioni app)"
+                                text = if (appointment.reminderSent && appointment.reminderSentAt != null) {
+                                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = appointment.reminderSentAt }
+                                    val dayName = when (cal.get(java.util.Calendar.DAY_OF_WEEK)) {
+                                        java.util.Calendar.MONDAY -> "LUNEDI"
+                                        java.util.Calendar.TUESDAY -> "MARTEDI"
+                                        java.util.Calendar.WEDNESDAY -> "MERCOLEDI"
+                                        java.util.Calendar.THURSDAY -> "GIOVEDI"
+                                        java.util.Calendar.FRIDAY -> "VENERDI"
+                                        java.util.Calendar.SATURDAY -> "SABATO"
+                                        java.util.Calendar.SUNDAY -> "DOMENICA"
+                                        else -> ""
+                                    }
+                                    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALIAN).format(java.util.Date(appointment.reminderSentAt))
+                                    "Inviato $dayName alle $time"
+                                } else {
+                                    when (appointment.reminderModeOverride) {
+                                        "fixed" -> "Alle ${String.format("%02d:%02d", appointment.customFixedHour ?: fixedHour, appointment.customFixedMinute ?: fixedMinute)} del giorno prima"
+                                        "minutes_before" -> "${appointment.reminderMinutesBefore} minuti prima"
+                                        else -> if (isFixedTimeMode) {
+                                            "Alle ${String.format("%02d:%02d", fixedHour, fixedMinute)} del giorno prima (impostazioni app)"
+                                        } else {
+                                            "${appointment.reminderMinutesBefore} minuti prima (impostazioni app)"
+                                        }
                                     }
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
