@@ -11,6 +11,7 @@ import com.agenda.clienti.domain.repository.AppointmentRepository
 import com.agenda.clienti.notifications.UserNotificationScheduler
 import com.agenda.clienti.sms.SmsScheduler
 import com.agenda.clienti.sms.CancellationSmsSender
+import com.agenda.clienti.sms.TemplateManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
-class AppointmentViewModel(application: Application) : ViewModel() {
+class AppointmentViewModel(private val application: Application) : ViewModel() {
 
     private val repository: AppointmentRepository = AppointmentRepositoryImpl(
         AppointmentDatabase.getInstance(application).appointmentDao()
@@ -124,8 +125,15 @@ class AppointmentViewModel(application: Application) : ViewModel() {
                     if (updated.reminderSent && dateChanged) {
                         cancellationSmsSender.send(updated, oldDataOra)
                         repository.resetReminderSent(updated.id)
-                        val resetAppointment = updated.copy(reminderSent = false, reminderSentAt = null)
-                        scheduleReminder(resetAppointment)
+
+                        if (isTodayOrTomorrow(updated.dataOra)) {
+                            val sent = sendImmediateReminder(updated)
+                            if (sent) {
+                                repository.markReminderSentAt(updated.id, System.currentTimeMillis())
+                            }
+                        } else {
+                            scheduleReminder(updated.copy(reminderSent = false, reminderSentAt = null))
+                        }
                     } else if (!updated.reminderSent) {
                         scheduleReminder(updated)
                     }
@@ -192,6 +200,47 @@ class AppointmentViewModel(application: Application) : ViewModel() {
             Log.d("AppViewModel", "❌ Errore programmazione SMS: ${e.message}")
             android.util.Log.e("AppointmentViewModel", "Errore durante la programmazione SMS", e)
         }
+    }
+
+    private fun isTodayOrTomorrow(dataOra: Long): Boolean {
+        val tomorrowEnd = java.util.Calendar.getInstance().apply {
+            add(java.util.Calendar.DAY_OF_YEAR, 2)
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        return dataOra < tomorrowEnd.timeInMillis
+    }
+
+    private suspend fun sendImmediateReminder(appointment: Appointment): Boolean {
+        return try {
+            val templateManager = TemplateManager(application)
+            val template = templateManager.getTemplateById(appointment.templateId)
+            val message = templateManager.substituteVariables(template, appointment)
+
+            val smsManager = getSmsManager()
+            val parts = smsManager.divideMessage(message)
+            smsManager.sendMultipartTextMessage(
+                appointment.clientPhone, null, parts, null, null
+            )
+
+            com.agenda.clienti.notifications.NotificationHelper(application)
+                .showSmsSentNotification(appointment.clientSmsName)
+            true
+        } catch (e: Exception) {
+            Log.e("AppViewModel", "Errore SMS immediato: ${e.message}")
+            false
+        }
+    }
+
+    private fun getSmsManager(): android.telephony.SmsManager {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            application.getSystemService(android.telephony.SmsManager::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            android.telephony.SmsManager.getDefault()
+        } ?: throw IllegalStateException("SmsManager non disponibile")
     }
 
     private suspend fun scheduleUserNotification(appointment: Appointment) {
