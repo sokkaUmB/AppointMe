@@ -29,6 +29,22 @@ class AppointmentViewModel(application: Application) : ViewModel() {
     private val _uiState = MutableStateFlow(AppointmentUiState())
     val uiState: StateFlow<AppointmentUiState> = _uiState.asStateFlow()
 
+    private val _pendingConfirmAppointment = MutableStateFlow<Appointment?>(null)
+    val pendingConfirmAppointment: StateFlow<Appointment?> = _pendingConfirmAppointment.asStateFlow()
+
+    private val _pendingConfirmMessage = MutableStateFlow("")
+    val pendingConfirmMessage: StateFlow<String> = _pendingConfirmMessage.asStateFlow()
+
+    fun setPendingConfirm(appointment: Appointment, message: String) {
+        _pendingConfirmAppointment.value = appointment
+        _pendingConfirmMessage.value = message
+    }
+
+    fun clearPendingConfirm() {
+        _pendingConfirmAppointment.value = null
+        _pendingConfirmMessage.value = ""
+    }
+
     val appointments = repository.getAll().stateIn(
         scope = viewModelScope,
         started = kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000),

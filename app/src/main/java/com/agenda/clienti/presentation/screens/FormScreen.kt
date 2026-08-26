@@ -201,8 +201,8 @@ fun FormScreen(
     var showDuplicateClientDialog by remember { mutableStateOf(false) }
 
     // ========== SMS DI CONFERMA CON LINK CALENDARIO ==========
-    var pendingConfirmAppointment by remember { mutableStateOf<Appointment?>(null) }
-    var pendingConfirmMessage by remember { mutableStateOf("") }
+    val pendingConfirmAppointment by appointmentViewModel.pendingConfirmAppointment.collectAsState()
+    val pendingConfirmMessage by appointmentViewModel.pendingConfirmMessage.collectAsState()
     val confirmationSmsSender = remember { ConfirmationSmsSender(context) }
 
     val isEdit = appointmentId != null
@@ -347,10 +347,10 @@ fun FormScreen(
                     val icsLink = CalendarLinks.icsScriptUrl(
                         icsBase, newAppointment, reminderHour, reminderMinute, service
                     )
-                    pendingConfirmMessage = CalendarLinks.buildConfirmationMessage(
+                    val message = CalendarLinks.buildConfirmationMessage(
                         newAppointment, googleLink, icsLink
                     )
-                    pendingConfirmAppointment = newAppointment
+                    appointmentViewModel.setPendingConfirm(newAppointment, message)
                 } else {
                     navController.navigateUp()
                 }
@@ -1413,7 +1413,7 @@ fun FormScreen(
         var isSending by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!isSending) {
-                pendingConfirmAppointment = null
+                appointmentViewModel.clearPendingConfirm()
                 navController.navigateUp()
             } },
             title = { Text("📨 Invia SMS di conferma?") },
@@ -1455,7 +1455,7 @@ fun FormScreen(
                                     Toast.LENGTH_LONG
                                 ).show()
                             }
-                            pendingConfirmAppointment = null
+                            appointmentViewModel.clearPendingConfirm()
                             navController.navigateUp()
                         }
                     }
@@ -1467,7 +1467,7 @@ fun FormScreen(
                 TextButton(
                     enabled = !isSending,
                     onClick = {
-                        pendingConfirmAppointment = null
+                        appointmentViewModel.clearPendingConfirm()
                         navController.navigateUp()
                     }
                 ) {
