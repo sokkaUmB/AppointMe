@@ -188,8 +188,7 @@ class MainActivity : ComponentActivity() {
                             onOnboardingFinished = { result ->
                                 scope.launch {
                                     settingsPreferences.setReminderMode(result.reminderMode)
-                                    settingsPreferences.setFixedHour(result.fixedHour)
-                                    settingsPreferences.setFixedMinute(result.fixedMinute)
+                                    settingsPreferences.setFixedTime(result.fixedHour, result.fixedMinute)
                                     settingsPreferences.setDefaultReminderMinutes(result.defaultReminderMinutes)
                                     settingsPreferences.setBackupEnabled(result.backupEnabled)
                                     settingsPreferences.setThemeMode(result.themeMode)

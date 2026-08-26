@@ -125,14 +125,9 @@ class SettingsPreferences(private val context: Context) {
         }
     }
 
-    suspend fun setFixedHour(hour: Int) {
+    suspend fun setFixedTime(hour: Int, minute: Int) {
         context.settingsDataStore.edit { preferences ->
             preferences[FIXED_HOUR] = hour
-        }
-    }
-
-    suspend fun setFixedMinute(minute: Int) {
-        context.settingsDataStore.edit { preferences ->
             preferences[FIXED_MINUTE] = minute
         }
     }

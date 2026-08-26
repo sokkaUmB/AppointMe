@@ -104,12 +104,6 @@ fun OnboardingScreen(
     LaunchedEffect(reminderMode) {
         settingsPreferences.setReminderMode(reminderMode)
     }
-    LaunchedEffect(fixedHour) {
-        settingsPreferences.setFixedHour(fixedHour)
-    }
-    LaunchedEffect(fixedMinute) {
-        settingsPreferences.setFixedMinute(fixedMinute)
-    }
     LaunchedEffect(defaultReminderMinutes) {
         settingsPreferences.setDefaultReminderMinutes(defaultReminderMinutes)
     }

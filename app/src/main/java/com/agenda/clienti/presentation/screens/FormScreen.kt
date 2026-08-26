@@ -1316,8 +1316,7 @@ fun FormScreen(
                             fixedHour = timePickerState.hour
                             fixedMinute = timePickerState.minute
                             scope.launch {
-                                settingsPreferences.setFixedHour(fixedHour)
-                                settingsPreferences.setFixedMinute(fixedMinute)
+                                settingsPreferences.setFixedTime(fixedHour, fixedMinute)
                             }
                         }
                         showTimePickerDialog = false
