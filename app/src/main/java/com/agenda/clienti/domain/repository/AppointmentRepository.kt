@@ -10,17 +10,7 @@ interface AppointmentRepository {
     suspend fun insert(appointment: Appointment): Result<Unit>
     suspend fun update(appointment: Appointment): Result<Unit>
     suspend fun delete(id: String): Result<Unit>
-    suspend fun getPendingReminders(): List<Appointment>
     suspend fun markReminderSent(id: String)
     suspend fun markConfirmationSent(id: String)
-    suspend fun getModifiedSince(since: Long): List<Appointment>
     suspend fun search(query: String): List<Appointment>
 }
-
-data class SyncResult(
-    val uploaded: Int = 0,
-    val downloaded: Int = 0,
-    val conflicts: Int = 0,
-    val errors: Int = 0,
-    val lastSync: Long = System.currentTimeMillis()
-)

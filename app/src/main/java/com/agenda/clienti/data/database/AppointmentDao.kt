@@ -28,9 +28,6 @@ interface AppointmentDao {
     @Query("DELETE FROM appointments WHERE id = :id")
     suspend fun delete(id: String)
 
-    @Query("SELECT * FROM appointments WHERE reminderSent = 0 AND dataOra > :now AND (dataOra - reminderMinutesBefore * 60000) <= :now")
-    suspend fun getPendingReminders(now: Long): List<AppointmentEntity>
-
     @Query("UPDATE appointments SET reminderSent = 1 WHERE id = :id")
     suspend fun markReminderSent(id: String)
 

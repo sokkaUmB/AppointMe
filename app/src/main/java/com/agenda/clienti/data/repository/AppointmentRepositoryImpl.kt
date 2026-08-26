@@ -64,22 +64,12 @@ class AppointmentRepositoryImpl(
         }
     }
 
-    override suspend fun getPendingReminders(): List<Appointment> {
-        val now = System.currentTimeMillis()
-        return dao.getPendingReminders(now).map { it.toDomain() }
-    }
-
     override suspend fun markReminderSent(id: String) {
         dao.markReminderSent(id)
     }
 
     override suspend fun markConfirmationSent(id: String) {
         dao.markConfirmationSent(id)
-    }
-
-    override suspend fun getModifiedSince(since: Long): List<Appointment> {
-        // Implementazione semplificata - restituisce tutti gli appuntamenti
-        return getAll().first()
     }
 
     override suspend fun search(query: String): List<Appointment> {
