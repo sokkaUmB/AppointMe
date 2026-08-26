@@ -264,7 +264,7 @@ fun FormScreen(
     fun checkConflict(checkTime: Long, dayAppointments: List<Appointment>): Boolean {
         for (appointment in dayAppointments) {
             val diff = checkTime - appointment.dataOra
-            if (diff > 0 && diff < 60 * 60 * 1000) {
+            if (Math.abs(diff) < 60 * 60 * 1000) {
                 return true
             }
         }
