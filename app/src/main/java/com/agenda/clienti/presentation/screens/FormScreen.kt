@@ -288,25 +288,9 @@ fun FormScreen(
         }
     }
 
-    // Funzione per validare il numero di telefono
-    fun isValidPhoneNumber(phone: String): Boolean {
-        // Rimuovi tutti i caratteri non numerici tranne il +
-        val cleanedPhone = phone.replace(Regex("[^0-9+]"), "")
-
-        // Controlla se il numero inizia con +39
-        if (cleanedPhone.startsWith("+39")) {
-            // Numero internazionale: deve essere lungo tra 11 e 14 caratteri (es. +393331234567)
-            val numberLength = cleanedPhone.length - 3 // Sottrai la lunghezza di "+39"
-            return numberLength >= 9 && numberLength <= 10
-        } else {
-            // Numero nazionale: deve essere lungo tra 9 e 10 caratteri
-            return cleanedPhone.length >= 9 && cleanedPhone.length <= 10
-        }
-    }
-
     // Funzione per salvare l'appuntamento
     fun salvaAppuntamento() {
-        if (!isValidPhoneNumber(clientPhone)) {
+        if (!PhoneUtils.isValidPhone(clientPhone)) {
             // Mostra un messaggio di errore se il numero non è valido
             Toast.makeText(context, "Numero di telefono non valido", Toast.LENGTH_SHORT).show()
             return
@@ -736,9 +720,9 @@ fun FormScreen(
                         )
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    isError = !isValidPhoneNumber(clientPhone) && clientPhone.isNotBlank(),
+                    isError = !PhoneUtils.isValidPhone(clientPhone) && clientPhone.isNotBlank(),
                     supportingText = {
-                        if (!isValidPhoneNumber(clientPhone) && clientPhone.isNotBlank()) {
+                        if (!PhoneUtils.isValidPhone(clientPhone) && clientPhone.isNotBlank()) {
                             Text(
                                 text = "Numero di telefono non valido. Inserisci un numero tra 9 e 10 cifre (es. 3331234567) o un numero internazionale con prefisso +39 e tra 9 e 10 cifre dopo il prefisso (es. +393331234567)",
                                 color = MaterialTheme.colorScheme.error

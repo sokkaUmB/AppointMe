@@ -23,13 +23,11 @@ object CalendarLinks {
     private const val GOOGLE_TEMPLATE_URL = "https://calendar.google.com/calendar/render"
     private const val DEFAULT_DURATION_HOURS = 1
 
-    private val dateTimeFormat = SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ITALIAN)
-    private val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
-
     fun googleCalendarLink(
         appointment: Appointment,
         serviceLabel: String
     ): String {
+        val dateTimeFormat = SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ITALIAN)
         val params = mapOf(
             "action" to "TEMPLATE",
             "text" to eventTitle(appointment, serviceLabel),
@@ -54,6 +52,7 @@ object CalendarLinks {
         val base = baseUrl.trim().trimEnd('/')
         if (base.isEmpty()) return ""
 
+        val dateTimeFormat = SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.ITALIAN)
         val params = mapOf(
             "title" to eventTitle(appointment, serviceLabel),
             "start" to dateTimeFormat.format(Date(appointment.dataOra)),
@@ -71,6 +70,7 @@ object CalendarLinks {
         icsLink: String
     ): String {
         val dayFormat = SimpleDateFormat("EEEE d MMMM", Locale.ITALIAN)
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
 
         return buildString {
             append("Ciao ${appointment.clientSmsName.ifBlank { appointment.clientName }}, ")
@@ -91,6 +91,7 @@ object CalendarLinks {
      * dell'appuntamento). Con servizio vuoto: "Appuntamento alle ore HH:mm".
      */
     private fun eventTitle(appointment: Appointment, serviceLabel: String): String {
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
         val time = timeFormat.format(Date(appointment.dataOra))
         val service = serviceLabel.trim()
         return if (service.isBlank()) {
@@ -104,6 +105,7 @@ object CalendarLinks {
      * Descrizione dell'evento nel calendario del cliente.
      */
     private fun eventDetails(appointment: Appointment, serviceLabel: String): String {
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
         val time = timeFormat.format(Date(appointment.dataOra))
         val service = serviceLabel.trim()
         return if (service.isBlank()) {

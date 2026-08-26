@@ -1,6 +1,7 @@
 package com.agenda.clienti.backup
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.agenda.clienti.data.database.AppointmentDatabase
 import com.agenda.clienti.data.model.AppointmentEntity
 import com.agenda.clienti.data.model.ClientEntity
@@ -65,16 +66,18 @@ class BackupManager(private val context: Context) {
                 
                 val db = AppointmentDatabase.getInstance(context)
                 
-                // Cancella dati esistenti
-                db.appointmentDao().deleteAll()
-                db.clientDao().deleteAll()
-                
-                // Importa nuovi dati
-                backupData.appointments.forEach { 
-                    db.appointmentDao().insert(it) 
-                }
-                backupData.clients.forEach { 
-                    db.clientDao().insert(it) 
+                db.withTransaction {
+                    // Cancella dati esistenti
+                    db.appointmentDao().deleteAll()
+                    db.clientDao().deleteAll()
+                    
+                    // Importa nuovi dati
+                    backupData.appointments.forEach { 
+                        db.appointmentDao().insert(it) 
+                    }
+                    backupData.clients.forEach { 
+                        db.clientDao().insert(it) 
+                    }
                 }
                 
                 Result.success(backupData.appointments.map { it.toDomain() })
