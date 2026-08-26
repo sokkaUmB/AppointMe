@@ -234,7 +234,8 @@ fun CalendarScreen(
                         Text(
                             text = monthFormat.format(titleDate.time).replaceFirstChar { it.titlecase() },
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { showMonthPicker = true }
                         )
                     }
                 },
