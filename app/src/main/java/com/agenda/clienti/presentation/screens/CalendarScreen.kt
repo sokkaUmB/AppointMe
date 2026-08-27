@@ -77,27 +77,30 @@ fun CalendarScreen(
         ActivityResultContracts.CreateDocument("application/pdf")
     ) { targetUri ->
         val result = pdfResult
-        if (targetUri != null && result != null) {
-            scope.launch {
-                try {
-                    context.contentResolver.openOutputStream(targetUri)?.use { out ->
-                        result.file.inputStream().use { it.copyTo(out) }
-                    }
-                    Toast.makeText(context, "PDF salvato", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Errore durante il salvataggio", Toast.LENGTH_SHORT).show()
-                } finally {
-                    result.file.delete()
-                    result.file.parentFile?.listFiles()
-                        ?.filter { it.isFile && it.name.endsWith(".pdf") && it.name != result.file.name }
-                        ?.forEach { it.delete() }
-                }
-            }
-        } else {
+        if (targetUri == null || result == null) {
             return@rememberLauncherForActivityResult
         }
-        pdfResult = null
-        showPdfSheet = false
+        scope.launch {
+            try {
+                val copied = context.contentResolver.openOutputStream(targetUri)?.use { out ->
+                    result.file.inputStream().use { it.copyTo(out) }
+                } != null
+                if (copied) {
+                    Toast.makeText(context, "PDF salvato", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Errore durante il salvataggio", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Errore durante il salvataggio", Toast.LENGTH_SHORT).show()
+            } finally {
+                result.file.delete()
+                result.file.parentFile?.listFiles()
+                    ?.filter { it.isFile && it.name.endsWith(".pdf") && it.name != result.file.name }
+                    ?.forEach { it.delete() }
+                pdfResult = null
+                showPdfSheet = false
+            }
+        }
     }
 
     LaunchedEffect(snackbarHostState) {
