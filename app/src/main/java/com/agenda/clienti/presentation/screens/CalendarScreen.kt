@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,6 +35,12 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
+import com.agenda.clienti.utils.PdfGenerator
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.*
@@ -45,6 +52,8 @@ fun CalendarScreen(
 ) {
     val appointments by viewModel.appointments.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+
+    val context = LocalContext.current
 
     val today = LocalDate.now()
     var displayYear by remember { mutableStateOf(today.year) }
@@ -58,6 +67,32 @@ fun CalendarScreen(
     var dragOffset by remember { mutableStateOf(0f) }
     val snackbarHostState = remember { SnackbarHostState() }
     var isSnackbarVisible by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    var showPdfSheet by remember { mutableStateOf(false) }
+    var pdfResult by remember { mutableStateOf<PdfGenerator.PdfResult?>(null) }
+
+    val pdfSaveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { targetUri ->
+        val result = pdfResult
+        if (targetUri != null && result != null) {
+            scope.launch {
+                try {
+                    context.contentResolver.openOutputStream(targetUri)?.use { out ->
+                        result.file.inputStream().use { it.copyTo(out) }
+                    }
+                    Toast.makeText(context, "PDF salvato", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Errore durante il salvataggio", Toast.LENGTH_SHORT).show()
+                } finally {
+                    result.file.delete()
+                }
+            }
+        }
+        pdfResult = null
+        showPdfSheet = false
+    }
 
     LaunchedEffect(snackbarHostState) {
         snapshotFlow { snackbarHostState.currentSnackbarData }
@@ -69,6 +104,7 @@ fun CalendarScreen(
     val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.ITALIAN)
     val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
     val monthFormat = SimpleDateFormat("MMMM yyyy", Locale.ITALIAN)
+    val monthOnlyFormat = SimpleDateFormat("MMMM", Locale.ITALIAN)
 
     fun getAppointmentsForDay(year: Int, month: Int, day: Int): List<Appointment> {
         return appointments.filter { appointment ->
@@ -141,6 +177,65 @@ fun CalendarScreen(
         displayYear = todayCal.get(Calendar.YEAR)
         displayMonth = todayCal.get(Calendar.MONTH)
         selectDay(displayYear, displayMonth, todayCal.get(Calendar.DAY_OF_MONTH))
+    }
+
+    fun monthTitleText(year: Int, month: Int): String {
+        val cal = Calendar.getInstance().apply { set(year, month, 1) }
+        val monthName = monthOnlyFormat.format(cal.time)
+            .replaceFirstChar { it.titlecase(Locale.ITALIAN) }
+        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        return if (year == currentYear) {
+            monthName
+        } else {
+            "$monthName '${year % 100}"
+        }
+    }
+
+    fun exportMonthPdf() {
+        scope.launch {
+            pdfResult?.file?.delete()
+            pdfResult = null
+            val result = PdfGenerator.generateMonthAppointments(
+                context,
+                monthAppointments,
+                displayYear,
+                displayMonth
+            )
+            if (result == null) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar("Nessun appuntamento per questo mese")
+                return@launch
+            }
+            pdfResult = result
+            showPdfSheet = true
+        }
+    }
+
+    fun closePdfSheet() {
+        showPdfSheet = false
+    }
+
+    fun sharePdf(uri: android.net.Uri) {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Condividi appuntamenti in PDF"))
+        closePdfSheet()
+    }
+
+    fun openPdf(uri: android.net.Uri) {
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/pdf")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(viewIntent, "Apri PDF"))
+        closePdfSheet()
+    }
+
+    fun savePdf() {
+        pdfSaveLauncher.launch("Appuntamenti_${monthTitleText(displayYear, displayMonth)}.pdf")
     }
 
     fun onDayTap(year: Int, month: Int, day: Int) {
@@ -222,36 +317,47 @@ fun CalendarScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = monthFormat.format(titleDate.time).replaceFirstChar { it.titlecase() },
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { showMonthPicker = true }
-                        )
-                    }
-                },
+                title = {},
                 navigationIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
                         IconButton(onClick = { goToPreviousMonth() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Mese precedente")
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Mese precedente",
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                         IconButton(onClick = { goToNextMonth() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Mese successivo")
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Mese successivo",
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clickable { showMonthPicker = true }
+                                .padding(horizontal = 2.dp)
+                        ) {
+                            Text(
+                                text = monthTitleText(displayYear, displayMonth),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
                     }
                 },
                 actions = {
                     IconButton(onClick = { goToToday() }) {
-                        Text("Oggi", fontSize = 14.sp)
+                        Icon(Icons.Filled.EventNote, contentDescription = "Oggi")
+                    }
+                    IconButton(onClick = { exportMonthPdf() }) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = "Esporta mese in PDF")
                     }
                     IconButton(onClick = { navController.navigate("clients_list") }) {
                         Icon(Icons.Default.Person, contentDescription = "Rubrica")
@@ -887,6 +993,63 @@ fun CalendarScreen(
                     Text("Chiudi")
                 }
             }
+        )
+    }
+
+    if (showPdfSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { closePdfSheet() }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = "Esporta PDF — ${monthTitleText(displayYear, displayMonth)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+                HorizontalDivider()
+                pdfSheetItem(Icons.AutoMirrored.Filled.Send, "Condividi") {
+                    pdfResult?.let { sharePdf(it.uri) }
+                }
+                pdfSheetItem(Icons.Default.Save, "Salva su…") {
+                    savePdf()
+                }
+                pdfSheetItem(Icons.Default.Visibility, "Apri") {
+                    pdfResult?.let { openPdf(it.uri) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun pdfSheetItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f)
         )
     }
 }
