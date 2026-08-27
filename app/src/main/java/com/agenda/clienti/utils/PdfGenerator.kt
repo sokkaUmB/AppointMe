@@ -214,13 +214,26 @@ object PdfGenerator {
 
     /**
      * Spezza il testo in righe che rientrano nella larghezza disponibile.
-     * Una singola parola più lunga di [maxWidth] viene spezzata per caratteri
-     * per evitare che sfori il bordo della pagina.
+     * Rispetta gli a-capo esistenti ([text] può contenere più righe), normalizza
+     * gli spazi multipli/tab e spezza per caratteri una singola parola più lunga
+     * di [maxWidth] per evitare che sfori il bordo della pagina.
      */
     private fun wrapText(text: String, paint: Paint, maxWidth: Int): List<String> {
-        if (paint.measureText(text) <= maxWidth) return listOf(text)
         val lines = mutableListOf<String>()
-        for (word in text.split(" ")) {
+        for (paragraph in text.split("\n")) {
+            wrapParagraph(paragraph.trim(), paint, maxWidth, lines)
+        }
+        return lines
+    }
+
+    private fun wrapParagraph(paragraph: String, paint: Paint, maxWidth: Int, lines: MutableList<String>) {
+        if (paragraph.isEmpty()) return
+        if (paint.measureText(paragraph) <= maxWidth) {
+            appendWord(lines, paragraph, paint, maxWidth)
+            return
+        }
+        for (word in paragraph.split("\\s+".toRegex())) {
+            if (word.isEmpty()) continue
             if (paint.measureText(word) <= maxWidth) {
                 appendWord(lines, word, paint, maxWidth)
             } else {
@@ -236,7 +249,6 @@ object PdfGenerator {
                 if (current.isNotEmpty()) lines.add(current)
             }
         }
-        return lines
     }
 
     private fun appendWord(lines: MutableList<String>, word: String, paint: Paint, maxWidth: Int) {

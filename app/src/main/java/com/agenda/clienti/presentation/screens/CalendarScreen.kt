@@ -88,8 +88,13 @@ fun CalendarScreen(
                     Toast.makeText(context, "Errore durante il salvataggio", Toast.LENGTH_SHORT).show()
                 } finally {
                     result.file.delete()
+                    result.file.parentFile?.listFiles()
+                        ?.filter { it.isFile && it.name.endsWith(".pdf") && it.name != result.file.name }
+                        ?.forEach { it.delete() }
                 }
             }
+        } else {
+            return@rememberLauncherForActivityResult
         }
         pdfResult = null
         showPdfSheet = false
@@ -205,6 +210,9 @@ fun CalendarScreen(
                 snackbarHostState.showSnackbar("Nessun appuntamento per questo mese")
                 return@launch
             }
+            result.file.parentFile?.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".pdf") && it.name != result.file.name }
+                ?.forEach { it.delete() }
             pdfResult = result
             showPdfSheet = true
         }
