@@ -228,22 +228,10 @@ fun CalendarScreen(
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/pdf")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val resolveInfos = context.packageManager.queryIntentActivities(
-            viewIntent,
-            android.content.pm.PackageManager.MATCH_ALL
-        )
-        if (resolveInfos.isEmpty()) {
-            Toast.makeText(context, "Nessuna app installata per aprire il PDF", Toast.LENGTH_SHORT).show()
-            closePdfSheet()
-            return
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
-            if (resolveInfos.size == 1) {
-                context.startActivity(viewIntent)
-            } else {
-                context.startActivity(Intent.createChooser(viewIntent, "Apri PDF"))
-            }
+            context.startActivity(Intent.createChooser(viewIntent, "Apri PDF"))
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(context, "Nessuna app installata per aprire il PDF", Toast.LENGTH_SHORT).show()
         }
