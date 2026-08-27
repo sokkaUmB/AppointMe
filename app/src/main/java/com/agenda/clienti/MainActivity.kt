@@ -3,6 +3,7 @@ package com.agenda.clienti
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +67,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         _alarmAppointmentId.value = intent.getStringExtra(EXTRA_OPEN_APPOINTMENT_ID)
-        
+
+        if (savedInstanceState == null) {
+            deleteTempPdfs()
+        }
         setContent {
             val themeManager = remember { ThemeManager(this) }
             val settingsPreferences = remember { SettingsPreferences(this) }
@@ -214,6 +218,15 @@ class MainActivity : ComponentActivity() {
         }
     }
     
+    private fun deleteTempPdfs() {
+        runCatching {
+            getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                ?.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".pdf") }
+                ?.forEach { it.delete() }
+        }
+    }
+
     private fun scheduleDailyBackup() {
         val backupWorkRequest = PeriodicWorkRequestBuilder<BackupWorker>(
             1, TimeUnit.DAYS

@@ -37,6 +37,7 @@ import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.utils.PdfGenerator
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -193,8 +194,6 @@ fun CalendarScreen(
 
     fun exportMonthPdf() {
         scope.launch {
-            pdfResult?.file?.delete()
-            pdfResult = null
             val result = PdfGenerator.generateMonthAppointments(
                 context,
                 monthAppointments,
@@ -230,12 +229,38 @@ fun CalendarScreen(
             setDataAndType(uri, "application/pdf")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(viewIntent, "Apri PDF"))
+        val resolveInfos = context.packageManager.queryIntentActivities(
+            viewIntent,
+            android.content.pm.PackageManager.MATCH_ALL
+        )
+        if (resolveInfos.isEmpty()) {
+            Toast.makeText(context, "Nessuna app installata per aprire il PDF", Toast.LENGTH_SHORT).show()
+            closePdfSheet()
+            return
+        }
+        try {
+            if (resolveInfos.size == 1) {
+                context.startActivity(viewIntent)
+            } else {
+                context.startActivity(Intent.createChooser(viewIntent, "Apri PDF"))
+            }
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, "Nessuna app installata per aprire il PDF", Toast.LENGTH_SHORT).show()
+        }
         closePdfSheet()
     }
 
+    fun pdfFileName(year: Int, month: Int): String {
+        val cal = Calendar.getInstance().apply { set(year, month, 1) }
+        val monthName = SimpleDateFormat("MMMM", Locale.ITALIAN)
+            .format(cal.time)
+            .replaceFirstChar { it.titlecase(Locale.ITALIAN) }
+        return "Appuntamenti_${monthName}_$year.pdf"
+    }
+
     fun savePdf() {
-        pdfSaveLauncher.launch("Appuntamenti_${monthTitleText(displayYear, displayMonth)}.pdf")
+        val fileName = pdfFileName(displayYear, displayMonth)
+        pdfSaveLauncher.launch(fileName)
     }
 
     fun onDayTap(year: Int, month: Int, day: Int) {
