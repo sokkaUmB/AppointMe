@@ -12,6 +12,7 @@ import com.agenda.clienti.notifications.UserNotificationScheduler
 import com.agenda.clienti.sms.SmsScheduler
 import com.agenda.clienti.sms.CancellationSmsSender
 import com.agenda.clienti.sms.TemplateManager
+import com.agenda.clienti.sms.ReminderTimeLogic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -126,7 +127,10 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                         cancellationSmsSender.send(updated, oldDataOra)
                         repository.resetReminderSent(updated.id)
 
-                        if (isTodayOrTomorrow(updated.dataOra)) {
+                        if (ReminderTimeLogic.shouldSendImmediateReminder(
+                                updated.dataOra, System.currentTimeMillis()
+                            )
+                        ) {
                             val sent = sendImmediateReminder(updated)
                             if (sent) {
                                 repository.markReminderSentAt(updated.id, System.currentTimeMillis())
@@ -206,17 +210,6 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
             Log.d("AppViewModel", "❌ Errore programmazione SMS: ${e.message}")
             android.util.Log.e("AppointmentViewModel", "Errore durante la programmazione SMS", e)
         }
-    }
-
-    private fun isTodayOrTomorrow(dataOra: Long): Boolean {
-        val tomorrowEnd = java.util.Calendar.getInstance().apply {
-            add(java.util.Calendar.DAY_OF_YEAR, 2)
-            set(java.util.Calendar.HOUR_OF_DAY, 0)
-            set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0)
-            set(java.util.Calendar.MILLISECOND, 0)
-        }
-        return dataOra < tomorrowEnd.timeInMillis
     }
 
     private suspend fun sendImmediateReminder(appointment: Appointment): Boolean {

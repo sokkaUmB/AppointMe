@@ -2,6 +2,8 @@ package com.agenda.clienti.sms
 
 import com.agenda.clienti.domain.model.Appointment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 
@@ -223,5 +225,71 @@ class ReminderTimeLogicTest {
         val trigger = ReminderTimeLogic.userNotificationTriggerTime(dataOra, 0)
 
         assertEquals(dataOra, trigger)
+    }
+
+    // ---------- isTodayOrTomorrow ----------
+
+    @Test
+    fun `isTodayOrTomorrow - oggi e domani sono entro la soglia`() {
+        val now = calendar(2026, 9, 25, 12, 0).timeInMillis
+
+        assertTrue(ReminderTimeLogic.isTodayOrTomorrow(calendar(2026, 9, 25, 23, 59).timeInMillis, now))
+        assertTrue(ReminderTimeLogic.isTodayOrTomorrow(calendar(2026, 9, 26, 23, 59).timeInMillis, now))
+    }
+
+    @Test
+    fun `isTodayOrTomorrow - oltre domani supera la soglia`() {
+        val now = calendar(2026, 9, 25, 12, 0).timeInMillis
+
+        // Boundary: esattamente mezzanotte del giorno dopo domani
+        assertFalse(ReminderTimeLogic.isTodayOrTomorrow(calendar(2026, 9, 27, 0, 0).timeInMillis, now))
+        assertFalse(ReminderTimeLogic.isTodayOrTomorrow(calendar(2026, 9, 28, 9, 0).timeInMillis, now))
+    }
+
+    // ---------- shouldSendImmediateReminder ----------
+
+    @Test
+    fun `promemoria immediato - oggi con orario futuro invia`() {
+        val now = calendar(2026, 9, 25, 9, 0).timeInMillis
+
+        assertTrue(ReminderTimeLogic.shouldSendImmediateReminder(
+            calendar(2026, 9, 25, 17, 0).timeInMillis, now
+        ))
+    }
+
+    @Test
+    fun `promemoria immediato - oggi con orario gia trascorso non invia`() {
+        val now = calendar(2026, 9, 25, 15, 0).timeInMillis
+
+        assertFalse(ReminderTimeLogic.shouldSendImmediateReminder(
+            calendar(2026, 9, 25, 14, 0).timeInMillis, now
+        ))
+    }
+
+    @Test
+    fun `promemoria immediato - ore esattamente uguali non invia`() {
+        val now = calendar(2026, 9, 25, 15, 0).timeInMillis
+
+        assertFalse(ReminderTimeLogic.shouldSendImmediateReminder(
+            calendar(2026, 9, 25, 15, 0).timeInMillis, now
+        ))
+    }
+
+    @Test
+    fun `promemoria immediato - domani invia`() {
+        val now = calendar(2026, 9, 25, 9, 0).timeInMillis
+
+        assertTrue(ReminderTimeLogic.shouldSendImmediateReminder(
+            calendar(2026, 9, 26, 9, 0).timeInMillis, now
+        ))
+    }
+
+    @Test
+    fun `promemoria immediato - oltre domani va in schedulazione normale`() {
+        val now = calendar(2026, 9, 25, 9, 0).timeInMillis
+
+        assertFalse(ReminderTimeLogic.shouldSendImmediateReminder(
+            calendar(2026, 9, 27, 9, 0).timeInMillis, now
+        ))
     }
 }

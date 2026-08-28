@@ -1,6 +1,7 @@
 package com.agenda.clienti.sms
 
 import com.agenda.clienti.domain.model.Appointment
+import java.util.Calendar
 
 /**
  * Logica pura (nessuna dipendenza Android) per il calcolo del tempo di trigger
@@ -75,4 +76,27 @@ object ReminderTimeLogic {
     fun userNotificationTriggerTime(appointmentDataOra: Long, minutesBefore: Int): Long {
         return appointmentDataOra - minutesBefore * 60_000L
     }
+
+    /**
+     * True se [dataOra] cade oggi o domani rispetto a [now]
+     * (boundary: mezzanotte del giorno dopo domani).
+     */
+    fun isTodayOrTomorrow(dataOra: Long, now: Long): Boolean {
+        val tomorrowEnd = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.DAY_OF_YEAR, 2)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return dataOra < tomorrowEnd.timeInMillis
+    }
+
+    /**
+     * Il promemoria immediato va inviato solo per appuntamenti di oggi o domani
+     * il cui orario non è ancora trascorso rispetto a [now].
+     */
+    fun shouldSendImmediateReminder(dataOra: Long, now: Long): Boolean =
+        isTodayOrTomorrow(dataOra, now) && dataOra > now
 }
