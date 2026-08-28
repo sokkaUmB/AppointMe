@@ -101,10 +101,12 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        navController.navigate("form/edit/$appointmentId")
-                    }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Modifica")
+                    if (appointment != null) {
+                        IconButton(onClick = {
+                            navController.navigate("form/edit/$appointmentId")
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Modifica")
+                        }
                     }
                     IconButton(onClick = {
                         showDeleteConfirm = true

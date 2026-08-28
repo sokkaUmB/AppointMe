@@ -235,10 +235,23 @@ fun FormScreen(
 
     // ========== SE IN MODIFICA, CARICA I DATI ==========
     LaunchedEffect(editingAppointment?.id) {
-        if (editingAppointment != null) {
-            // I campi sono già stati inizializzati con i valori di editingAppointment
-            // ma aggiorniamo il template se necessario
-            val savedTemplateId = editingAppointment.templateId
+        val appointment = editingAppointment
+        if (appointment != null) {
+            // Ripopoliamo i campi quando i dati dell'appuntamento sono disponibili.
+            // Gestisce il caso in cui la form si è composta prima che lo StateFlow emettesse
+            // i dati: senza questo, i campi resterebbero vuoti e al salvataggio si
+            // sovrascriverebbe l'appuntamento originale con valori vuoti/parziali.
+            clientName = appointment.clientName
+            clientSmsName = appointment.clientSmsName
+            clientPhone = appointment.clientPhone
+            note = appointment.note ?: ""
+            selectedDate = appointment.dataOra
+            reminderMinutes = appointment.reminderMinutesBefore
+            reminderModeOverride = appointment.reminderModeOverride
+            customFixedHour = appointment.customFixedHour ?: fixedHour
+            customFixedMinute = appointment.customFixedMinute ?: fixedMinute
+
+            val savedTemplateId = appointment.templateId
             selectedTemplateId = savedTemplateId
 
             var found = false
@@ -297,8 +310,13 @@ fun FormScreen(
             return
         }
 
-        if (isEdit && editingAppointment != null) {
-            val updatedAppointment = editingAppointment.copy(
+        if (isEdit) {
+            val base = editingAppointment
+            if (base == null) {
+                Toast.makeText(context, "Dati non ancora caricati, riprova", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val updatedAppointment = base.copy(
                 clientName = clientName,
                 clientSmsName = clientSmsName,
                 clientPhone = clientPhone,
@@ -311,7 +329,7 @@ fun FormScreen(
                 customFixedHour = if (reminderModeOverride == "fixed") customFixedHour else null,
                 customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
             )
-            appointmentViewModel.updateAppointment(updatedAppointment, editingAppointment!!.dataOra)
+            appointmentViewModel.updateAppointment(updatedAppointment, base.dataOra)
             navController.navigateUp()
         } else {
             val newAppointment = Appointment(
@@ -1154,7 +1172,7 @@ fun FormScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = isFormValid && !uiState.isLoading
+                enabled = isFormValid && !uiState.isLoading && (!isEdit || editingAppointment != null)
             ) {
                 if (uiState.isLoading) {
                     CircularProgressIndicator(

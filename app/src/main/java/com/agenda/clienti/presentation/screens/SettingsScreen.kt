@@ -116,6 +116,9 @@ fun SettingsScreen(
     var backupToRestore by remember { mutableStateOf<File?>(null) }
     var restoreBackupDateTime by remember { mutableStateOf<String?>(null) }
     var isRestoring by remember { mutableStateOf(false) }
+    var showExternalImportConfirmDialog by remember { mutableStateOf(false) }
+    var pendingExternalImport by remember { mutableStateOf<File?>(null) }
+    var pendingExternalImportName by remember { mutableStateOf<String?>(null) }
     
     var reminderMode by remember { mutableStateOf(false) }
     var fixedHour by remember { mutableStateOf(10) }
@@ -260,7 +263,6 @@ fun SettingsScreen(
                 }
                 val isBackupFile = fileName.isNotBlank() && fileName.startsWith("agenda_backup_") && fileName.endsWith(".json")
                 if (isBackupFile) {
-                    isRestoring = true
                     scope.launch {
                         try {
                             val file = File(context.cacheDir, "temp_backup.json")
@@ -269,27 +271,11 @@ fun SettingsScreen(
                                     input.copyTo(output)
                                 }
                             }
-                            val resultImport = backupManager.importData(file)
-                            if (resultImport.isSuccess) {
-                                val importedAppointments = resultImport.getOrNull() ?: emptyList()
-                                importedAppointments.forEach { appointment ->
-                                    if (!appointment.reminderSent) {
-                                        try {
-                                            smsScheduler.scheduleReminder(appointment)
-                                        } catch (e: Exception) {
-                                            android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
-                                        }
-                                    }
-                                }
-                                backupStatus = "✅ Backup importato con successo!"
-                                backupFiles = backupManager.getBackupFiles()
-                            } else {
-                                backupStatus = "❌ Errore durante l'importazione: ${resultImport.exceptionOrNull()?.message}"
-                            }
+                            pendingExternalImport = file
+                            pendingExternalImportName = fileName
+                            showExternalImportConfirmDialog = true
                         } catch (e: Exception) {
                             backupStatus = "❌ Errore: ${e.message}"
-                        } finally {
-                            isRestoring = false
                         }
                     }
                 } else {
@@ -1588,6 +1574,110 @@ item {
                             showRestoreConfirmDialog = false
                             backupToRestore = null
                             restoreBackupDateTime = null
+                        }
+                    },
+                    enabled = !isRestoring
+                ) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
+
+    // ========== CONFERMA IMPORT BACKUP DA FILE ESTERNO ==========
+    if (showExternalImportConfirmDialog && pendingExternalImport != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isRestoring) {
+                    showExternalImportConfirmDialog = false
+                    pendingExternalImport = null
+                    pendingExternalImportName = null
+                }
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Restore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Conferma importazione backup",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "Vuoi importare il backup \"${pendingExternalImportName ?: ""}\"?",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Questa operazione sovrascriverà tutti gli appuntamenti e i clienti esistenti.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    if (isRestoring) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isRestoring = true
+                        scope.launch {
+                            try {
+                                val file = pendingExternalImport
+                                if (file != null) {
+                                    val resultImport = backupManager.importData(file)
+                                    if (resultImport.isSuccess) {
+                                        val importedAppointments = resultImport.getOrNull() ?: emptyList()
+                                        importedAppointments.forEach { appointment ->
+                                            if (!appointment.reminderSent) {
+                                                try {
+                                                    smsScheduler.scheduleReminder(appointment)
+                                                } catch (e: Exception) {
+                                                    android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
+                                                }
+                                            }
+                                        }
+                                        backupStatus = "✅ Backup importato con successo!"
+                                        backupFiles = backupManager.getBackupFiles()
+                                    } else {
+                                        backupStatus = "❌ Errore durante l'importazione: ${resultImport.exceptionOrNull()?.message}"
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                backupStatus = "❌ Errore: ${e.message}"
+                            } finally {
+                                isRestoring = false
+                                showExternalImportConfirmDialog = false
+                                pendingExternalImport = null
+                                pendingExternalImportName = null
+                            }
+                        }
+                    },
+                    enabled = !isRestoring
+                ) {
+                    if (isRestoring) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Importa")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        if (!isRestoring) {
+                            showExternalImportConfirmDialog = false
+                            pendingExternalImport = null
+                            pendingExternalImportName = null
                         }
                     },
                     enabled = !isRestoring

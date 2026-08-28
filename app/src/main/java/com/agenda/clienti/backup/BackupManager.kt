@@ -63,23 +63,47 @@ class BackupManager(private val context: Context) {
             try {
                 val json = file.readText()
                 val backupData = gson.fromJson(json, BackupData::class.java)
-                
+
+                if (backupData.appointments == null || backupData.clients == null) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("File di backup non valido: dati mancanti")
+                    )
+                }
+                if (backupData.version != 1) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("Versione backup non supportata")
+                    )
+                }
+
                 val db = AppointmentDatabase.getInstance(context)
-                
+
+                // Guardia anti-azzeramento: un backup senza dati non deve mai
+                // cancellare un database popolato.
+                val hasData =
+                    db.appointmentDao().getAll().first().isNotEmpty() ||
+                    db.clientDao().getAll().first().isNotEmpty()
+                if (hasData && backupData.appointments.isEmpty() && backupData.clients.isEmpty()) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException(
+                            "Il file di backup non contiene dati: ripristino annullato"
+                        )
+                    )
+                }
+
                 db.withTransaction {
                     // Cancella dati esistenti
                     db.appointmentDao().deleteAll()
                     db.clientDao().deleteAll()
-                    
+
                     // Importa nuovi dati
-                    backupData.appointments.forEach { 
-                        db.appointmentDao().insert(it) 
+                    backupData.appointments.forEach {
+                        db.appointmentDao().insert(it)
                     }
-                    backupData.clients.forEach { 
-                        db.clientDao().insert(it) 
+                    backupData.clients.forEach {
+                        db.clientDao().insert(it)
                     }
                 }
-                
+
                 Result.success(backupData.appointments.map { it.toDomain() })
             } catch (e: Exception) {
                 Result.failure(e)
