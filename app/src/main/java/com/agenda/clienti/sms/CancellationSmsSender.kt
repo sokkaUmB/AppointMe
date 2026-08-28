@@ -22,6 +22,13 @@ class CancellationSmsSender(private val context: Context) {
 
     companion object {
         private const val TAG = "CancelSmsSender"
+
+        /**
+         * Decide se l'SMS di cancellazione va inviato: solo per appuntamenti
+         * non ancora trascorsi e per cui il promemoria era stato inviato.
+         */
+        internal fun shouldSendCancellation(reminderSent: Boolean, appointmentTime: Long, now: Long): Boolean =
+            reminderSent && appointmentTime > now
     }
 
     sealed class SendResult {
@@ -30,6 +37,11 @@ class CancellationSmsSender(private val context: Context) {
     }
 
     suspend fun send(appointment: Appointment, oldDataOra: Long): SendResult {
+        if (!shouldSendCancellation(appointment.reminderSent, oldDataOra, System.currentTimeMillis())) {
+            Log.i(TAG, "SMS cancellazione non inviato: appuntamento trascorso o promemoria mai inviato")
+            return SendResult.Error("Appuntamento trascorso: SMS non inviato")
+        }
+
         if (ActivityCompat.checkSelfPermission(
                 context, Manifest.permission.SEND_SMS
             ) != PackageManager.PERMISSION_GRANTED
