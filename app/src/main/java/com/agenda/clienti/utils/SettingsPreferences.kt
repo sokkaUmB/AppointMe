@@ -41,6 +41,9 @@ class SettingsPreferences(private val context: Context) {
         // Flag per il seed una-tantum dell'URL ICS di default
         private val CONFIRM_ICS_SEEDED = booleanPreferencesKey("confirm_ics_seeded")
 
+        // SMS automatici allo spostamento di un appuntamento già promemoriaizzato
+        private val AUTO_MOVE_SMS_ENABLED = booleanPreferencesKey("auto_move_sms_enabled")
+
         /**
          * URL di default dell'Apps Script che genera l'ICS al volo.
          * Vale solo se la chiave non è mai stata scritta (o in un seed una-tantum):
@@ -134,6 +137,15 @@ class SettingsPreferences(private val context: Context) {
 
     val confirmEventService: Flow<String> = context.settingsDataStore.data.map { preferences ->
         preferences[CONFIRM_EVENT_SERVICE] ?: "mani"
+    }
+
+    /**
+     * SMS automatici allo spostamento: quando un appuntamento che ha già ricevuto
+     * il suo promemoria viene spostato, invia l'SMS di annullamento e ri-gestisce
+     * il promemoria (immediato se oggi/domani). Default: abilitato.
+     */
+    val autoMoveSmsEnabled: Flow<Boolean> = context.settingsDataStore.data.map { preferences ->
+        preferences[AUTO_MOVE_SMS_ENABLED] ?: true
     }
 
     // Funzioni per aggiornare le preferenze
@@ -230,6 +242,12 @@ class SettingsPreferences(private val context: Context) {
     suspend fun setConfirmEventService(service: String) {
         context.settingsDataStore.edit { preferences ->
             preferences[CONFIRM_EVENT_SERVICE] = service.trim()
+        }
+    }
+
+    suspend fun setAutoMoveSmsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[AUTO_MOVE_SMS_ENABLED] = enabled
         }
     }
 

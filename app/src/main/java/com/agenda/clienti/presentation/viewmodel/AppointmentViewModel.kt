@@ -13,9 +13,12 @@ import com.agenda.clienti.sms.SmsScheduler
 import com.agenda.clienti.sms.CancellationSmsSender
 import com.agenda.clienti.sms.TemplateManager
 import com.agenda.clienti.sms.ReminderTimeLogic
+import com.agenda.clienti.sms.MoveSmsLogic
+import com.agenda.clienti.utils.SettingsPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,6 +32,7 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
     private val smsScheduler = SmsScheduler(application)
     private val cancellationSmsSender = CancellationSmsSender(application)
     private val userNotificationScheduler = UserNotificationScheduler(application)
+    private val settingsPreferences = SettingsPreferences(application)
 
     private val _uiState = MutableStateFlow(AppointmentUiState())
     val uiState: StateFlow<AppointmentUiState> = _uiState.asStateFlow()
@@ -122,24 +126,36 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                     userNotificationScheduler.cancelFor(updated.id)
 
                     val dateChanged = oldDataOra != updated.dataOra
+                    val autoMoveSmsEnabled = settingsPreferences.autoMoveSmsEnabled.first()
 
-                    if (updated.reminderSent && dateChanged) {
-                        cancellationSmsSender.send(updated, oldDataOra)
-                        repository.resetReminderSent(updated.id)
+                    when (MoveSmsLogic.decide(
+                        updated.reminderSent, dateChanged, autoMoveSmsEnabled
+                    )) {
+                        MoveSmsLogic.MoveSmsAction.CancelAndRebook -> {
+                            cancellationSmsSender.send(updated, oldDataOra)
+                            repository.resetReminderSent(updated.id)
 
-                        if (ReminderTimeLogic.shouldSendImmediateReminder(
-                                updated.dataOra, System.currentTimeMillis()
-                            )
-                        ) {
-                            val sent = sendImmediateReminder(updated)
-                            if (sent) {
-                                repository.markReminderSentAt(updated.id, System.currentTimeMillis())
+                            if (ReminderTimeLogic.shouldSendImmediateReminder(
+                                    updated.dataOra, System.currentTimeMillis()
+                                )
+                            ) {
+                                val sent = sendImmediateReminder(updated)
+                                if (sent) {
+                                    repository.markReminderSentAt(updated.id, System.currentTimeMillis())
+                                }
+                            } else {
+                                scheduleReminder(updated.copy(reminderSent = false, reminderSentAt = null))
                             }
-                        } else {
+                        }
+                        MoveSmsLogic.MoveSmsAction.RebookOnly -> {
                             scheduleReminder(updated.copy(reminderSent = false, reminderSentAt = null))
                         }
-                    } else if (!updated.reminderSent) {
-                        scheduleReminder(updated)
+                        MoveSmsLogic.MoveSmsAction.ScheduleNormal -> {
+                            scheduleReminder(updated)
+                        }
+                        MoveSmsLogic.MoveSmsAction.None -> {
+                            // Nessuna azione
+                        }
                     }
 
                     scheduleUserNotification(updated)

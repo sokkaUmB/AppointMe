@@ -147,6 +147,7 @@ fun SettingsScreen(
     var isUserEditingIcsUrl by remember { mutableStateOf(false) }
     var confirmEventService by remember { mutableStateOf("mani") }
     var isUserEditingService by remember { mutableStateOf(false) }
+    var autoMoveSmsEnabled by remember { mutableStateOf(true) }
 
     fun resolveSoundName(setting: String?): String = when (setting) {
         null -> "Suono di sistema"
@@ -201,6 +202,7 @@ fun SettingsScreen(
             confirmReminderMinute = settingsPreferences.confirmReminderMinute.first()
             confirmIcsBaseUrl = settingsPreferences.confirmIcsBaseUrl.first()
             confirmEventService = settingsPreferences.confirmEventService.first()
+            autoMoveSmsEnabled = settingsPreferences.autoMoveSmsEnabled.first()
         } catch (e: Exception) {
             // Usa valori di default
         }
@@ -1286,6 +1288,65 @@ fun SettingsScreen(
                                 label = { Text("URL Apps Script") },
                                 singleLine = true,
                                 placeholder = { Text("https://script.google.com/…") }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ========== SMS AUTOMATICI ALLO SPOSTAMENTO ==========
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "SMS automatici allo spostamento",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Quando sposti un appuntamento che ha già ricevuto il promemoria: invia automaticamente l'SMS di annullamento allo slot vecchio e, se la nuova data è oggi (da un orario ancora futuro) o domani, invia subito il nuovo promemoria. Se attivazione disattivata, nessun SMS automatico: il promemoria resta programmato solo per le date oltre oggi/domani.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "SMS automatici allo spostamento",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = autoMoveSmsEnabled,
+                                onCheckedChange = { enabled ->
+                                    autoMoveSmsEnabled = enabled
+                                    scope.launch {
+                                        settingsPreferences.setAutoMoveSmsEnabled(enabled)
+                                    }
+                                }
                             )
                         }
                     }
