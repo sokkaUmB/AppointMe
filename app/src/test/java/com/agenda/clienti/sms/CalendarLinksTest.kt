@@ -1,6 +1,7 @@
 package com.agenda.clienti.sms
 
 import com.agenda.clienti.domain.model.Appointment
+import com.agenda.clienti.utils.SettingsPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -118,6 +119,21 @@ class CalendarLinksTest {
 
         assertFalse(url.contains("exec//?"))
         assertTrue(url.contains("exec?title="))
+    }
+
+    @Test
+    fun `url ics - default precompilato genera link valido e non vuoto`() {
+        val default = SettingsPreferences.DEFAULT_CONFIRM_ICS_BASE_URL
+
+        val url = CalendarLinks.icsScriptUrl(default, appointment(), 8, 30, "mani")
+
+        assertTrue(url.startsWith("$default?"))
+        assertTrue(url.contains("start=20260926T153000"))
+        assertTrue(url.contains("reminder=08%3A30"))
+        assertEquals(
+            "Appuntamento mani alle ore 15:30",
+            URLDecoder.decode(url.substringAfter("title=").substringBefore("&"), "UTF-8")
+        )
     }
 
     // ---------- buildConfirmationMessage ----------

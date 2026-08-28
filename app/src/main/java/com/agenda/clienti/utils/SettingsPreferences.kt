@@ -38,6 +38,24 @@ class SettingsPreferences(private val context: Context) {
         private val CONFIRM_REMINDER_HOUR = intPreferencesKey("confirm_reminder_hour")
         private val CONFIRM_REMINDER_MINUTE = intPreferencesKey("confirm_reminder_minute")
         private val CONFIRM_ICS_BASE_URL = stringPreferencesKey("confirm_ics_base_url")
+        // Flag per il seed una-tantum dell'URL ICS di default
+        private val CONFIRM_ICS_SEEDED = booleanPreferencesKey("confirm_ics_seeded")
+
+        /**
+         * URL di default dell'Apps Script che genera l'ICS al volo.
+         * Vale solo se la chiave non è mai stata scritta (o in un seed una-tantum):
+         * qualsiasi valore salvato dall'utente (anche "") ha priorità.
+         */
+        const val DEFAULT_CONFIRM_ICS_BASE_URL =
+            "https://script.google.com/macros/s/AKfycbyomQcRnillqGQ6FyqTrZz0IepDzeUU476dB8TQDkEu28ypdA9Mr4RTb3T8qRj_xWFwCQ/exec"
+
+        /**
+         * Decisione pura per il seed una-tantum dell'URL ICS di default.
+         * Restituisce true solo se il flag di seed non è ancora stato impostato
+         * e il valore salvato è assente o vuoto.
+         */
+        fun shouldSeedDefaultConfirmIcsUrl(stored: String?, alreadySeeded: Boolean): Boolean =
+            !alreadySeeded && stored.isNullOrBlank()
 
         // Servizio nel titolo dell'evento calendario ("Appuntamento <servizio> alle ore HH:mm")
         private val CONFIRM_EVENT_SERVICE = stringPreferencesKey("confirm_event_service")
@@ -111,7 +129,7 @@ class SettingsPreferences(private val context: Context) {
     }
 
     val confirmIcsBaseUrl: Flow<String> = context.settingsDataStore.data.map { preferences ->
-        preferences[CONFIRM_ICS_BASE_URL] ?: ""
+        preferences[CONFIRM_ICS_BASE_URL] ?: DEFAULT_CONFIRM_ICS_BASE_URL
     }
 
     val confirmEventService: Flow<String> = context.settingsDataStore.data.map { preferences ->
@@ -224,5 +242,25 @@ class SettingsPreferences(private val context: Context) {
         return context.settingsDataStore.data
             .map { preferences -> preferences[BACKUP_FAILURE_COUNT] ?: 0 }
             .first()
+    }
+
+    /**
+     * Seed una-tantum: al primo avvio dopo un install/aggiornamento scrive
+     * DEFAULT_CONFIRM_ICS_BASE_URL se il valore salvato è assente o vuoto.
+     * Imposta sempre il flag CONFIRM_ICS_SEEDED: un successivo svuotamento
+     * dell'utente non verrà mai risovrascritto.
+     */
+    suspend fun seedDefaultConfirmIcsBaseUrlIfNeeded() {
+        val (stored, seeded) = context.settingsDataStore.data.first().run {
+            this[CONFIRM_ICS_BASE_URL] to (this[CONFIRM_ICS_SEEDED] ?: false)
+        }
+        if (!seeded) {
+            context.settingsDataStore.edit { preferences ->
+                if (shouldSeedDefaultConfirmIcsUrl(stored, seeded)) {
+                    preferences[CONFIRM_ICS_BASE_URL] = DEFAULT_CONFIRM_ICS_BASE_URL
+                }
+                preferences[CONFIRM_ICS_SEEDED] = true
+            }
+        }
     }
 }
