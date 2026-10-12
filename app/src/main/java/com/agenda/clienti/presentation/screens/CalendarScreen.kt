@@ -73,9 +73,6 @@ fun CalendarScreen(
     var pdfResult by remember { mutableStateOf<PdfGenerator.PdfResult?>(null) }
 
     var showBatchSmsDialog by remember { mutableStateOf(false) }
-    var isBatchSending by remember { mutableStateOf(false) }
-    var batchSendingProgress by remember { mutableStateOf("") }
-    var sendOnlyPending by remember { mutableStateOf(true) }
 
     val pdfSaveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -956,338 +953,42 @@ fun CalendarScreen(
 
     // Dialog selettore mese/anno
     if (showMonthPicker) {
-        var tempYear by remember { mutableStateOf(displayYear) }
-
-        AlertDialog(
-            onDismissRequest = { showMonthPicker = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Seleziona mese",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { tempYear-- }) {
-                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Anno precedente")
-                        }
-                        Text(
-                            text = tempYear.toString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                        IconButton(onClick = { tempYear++ }) {
-                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Anno successivo")
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                    val monthNames = listOf(
-                        "Gen", "Feb", "Mar", "Apr", "Mag", "Giu",
-                        "Lug", "Ago", "Set", "Ott", "Nov", "Dic"
-                    )
-
-                    Column {
-                        monthNames.chunked(3).forEach { row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                row.forEach { monthName ->
-                                    val index = monthNames.indexOf(monthName)
-                                    TextButton(
-                                        onClick = {
-                                            displayYear = tempYear
-                                            displayMonth = index
-                                            showMonthPicker = false
-                                            selectDay(tempYear, index, 1)
-                                        },
-                                        colors = ButtonDefaults.textButtonColors(
-                                            contentColor = if (index == displayMonth && tempYear == displayYear)
-                                                MaterialTheme.colorScheme.primary
-                                            else
-                                                MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = monthName,
-                                            fontSize = 16.sp,
-                                            fontWeight = if (index == displayMonth && tempYear == displayYear)
-                                                FontWeight.Bold
-                                            else
-                                                FontWeight.Normal
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showMonthPicker = false }) {
-                    Text("Chiudi")
-                }
+        com.agenda.clienti.presentation.screens.calendar.MonthPickerDialog(
+            displayYear = displayYear,
+            displayMonth = displayMonth,
+            onDismiss = { showMonthPicker = false },
+            onMonthYearSelected = { year, month ->
+                displayYear = year
+                displayMonth = month
+                selectDay(year, month, 1)
             }
         )
     }
 
     if (showPdfSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { closePdfSheet() }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(
-                    text = "Esporta PDF — ${monthTitleText(displayYear, displayMonth)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-                HorizontalDivider()
-                pdfSheetItem(Icons.AutoMirrored.Filled.Send, "Condividi") {
-                    pdfResult?.let { sharePdf(it.uri) }
-                }
-                pdfSheetItem(Icons.Default.Save, "Salva su…") {
-                    savePdf()
-                }
-                pdfSheetItem(Icons.Default.Visibility, "Apri") {
-                    pdfResult?.let { openPdf(it.uri) }
-                }
-            }
-        }
+        com.agenda.clienti.presentation.screens.calendar.PdfExportSheet(
+            title = "Esporta PDF — ${monthTitleText(displayYear, displayMonth)}",
+            uri = pdfResult?.uri,
+            onShare = { sharePdf(it) },
+            onSave = { savePdf() },
+            onOpen = { openPdf(it) },
+            onDismiss = { closePdfSheet() }
+        )
     }
 
     // Dialog Conferma e Invio Massivo SMS del Giorno
     if (showBatchSmsDialog) {
-        val selectedCal = Calendar.getInstance().apply {
-            set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val validAppointments = selectedDayAppointments.filter { it.isValidPhone() }
-        val pendingCount = validAppointments.count { !it.reminderSent }
-        val alreadySentCount = validAppointments.count { it.reminderSent }
-
-        val targetAppointments = if (sendOnlyPending) {
-            validAppointments.filter { !it.reminderSent }
-        } else {
-            validAppointments
-        }
-
-        AlertDialog(
-            onDismissRequest = {
-                if (!isBatchSending) {
-                    showBatchSmsDialog = false
-                }
-            },
-            icon = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Promemoria SMS del giorno",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Data: ${dateFormat.format(selectedCal.time)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "In attesa: $pendingCount",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (pendingCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Già inviati: $alreadySentCount",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    HorizontalDivider()
-
-                    if (isBatchSending) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            Text(
-                                text = batchSendingProgress,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "Pausa di 4 secondi tra un SMS e l'altro per proteggere la rete...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Destinatari selezionati:",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            targetAppointments.take(5).forEach { app ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "• ${timeFormat.format(Date(app.dataOra))} - ${app.clientName}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (app.reminderSent) {
-                                        Text(
-                                            text = "(inviato)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                            if (targetAppointments.size > 5) {
-                                Text(
-                                    text = "... e altri ${targetAppointments.size - 5} clienti",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            if (alreadySentCount > 0) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { sendOnlyPending = !sendOnlyPending }
-                                ) {
-                                    Checkbox(
-                                        checked = sendOnlyPending,
-                                        onCheckedChange = { sendOnlyPending = it }
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Invia solo a chi non l'ha ancora ricevuto",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                if (!isBatchSending) {
-                    Button(
-                        enabled = targetAppointments.isNotEmpty(),
-                        onClick = {
-                            isBatchSending = true
-                            scope.launch {
-                                var successCount = 0
-                                val total = targetAppointments.size
-                                for ((index, app) in targetAppointments.withIndex()) {
-                                    batchSendingProgress = "Invio a ${app.clientName} (${index + 1}/$total)..."
-                                    val success = com.agenda.clienti.sms.DirectSmsSender.sendReminder(
-                                        context = context,
-                                        appointmentId = app.id,
-                                        forceSend = !sendOnlyPending
-                                    )
-                                    if (success) {
-                                        successCount++
-                                    }
-                                    if (index < total - 1) {
-                                        kotlinx.coroutines.delay(4000L) // 4 secondi di intervallo prudenziale
-                                    }
-                                }
-                                isBatchSending = false
-                                showBatchSmsDialog = false
-                                snackbarHostState.showSnackbar("Completato: $successCount di $total SMS inviati")
-                            }
-                        }
-                    ) {
-                        Text("Invia (${targetAppointments.size} SMS)")
-                    }
-                }
-            },
-            dismissButton = {
-                if (!isBatchSending) {
-                    TextButton(onClick = { showBatchSmsDialog = false }) {
-                        Text("Annulla")
-                    }
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun pdfSheetItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f)
+        com.agenda.clienti.presentation.screens.calendar.BatchSmsDialog(
+            selectedYear = selectedYear,
+            selectedMonth = selectedMonth,
+            selectedDay = selectedDay,
+            selectedDayAppointments = selectedDayAppointments,
+            dateFormat = dateFormat,
+            timeFormat = timeFormat,
+            context = context,
+            scope = scope,
+            snackbarHostState = snackbarHostState,
+            onDismiss = { showBatchSmsDialog = false }
         )
     }
 }
