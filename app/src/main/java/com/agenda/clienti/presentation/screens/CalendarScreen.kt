@@ -119,24 +119,29 @@ fun CalendarScreen(
     val monthFormat = SimpleDateFormat("MMMM yyyy", Locale.ITALIAN)
     val monthOnlyFormat = SimpleDateFormat("MMMM", Locale.ITALIAN)
 
+    val appointmentsByDay = remember(appointments) {
+        appointments.groupBy { app ->
+            val cal = Calendar.getInstance().apply { timeInMillis = app.dataOra }
+            "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}-${cal.get(Calendar.DAY_OF_MONTH)}"
+        }
+    }
+
+    val appointmentsByMonth = remember(appointments) {
+        appointments.groupBy { app ->
+            val cal = Calendar.getInstance().apply { timeInMillis = app.dataOra }
+            "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}"
+        }
+    }
+
     fun getAppointmentsForDay(year: Int, month: Int, day: Int): List<Appointment> {
-        return appointments.filter { appointment ->
-            val appCal = Calendar.getInstance().apply { timeInMillis = appointment.dataOra }
-            appCal.get(Calendar.YEAR) == year &&
-            appCal.get(Calendar.MONTH) == month &&
-            appCal.get(Calendar.DAY_OF_MONTH) == day
-        }.sortedBy { it.dataOra }
+        return appointmentsByDay["$year-$month-$day"] ?: emptyList()
     }
 
     fun getAppointmentsForMonth(year: Int, month: Int): List<Appointment> {
-        return appointments.filter { appointment ->
-            val appCal = Calendar.getInstance().apply { timeInMillis = appointment.dataOra }
-            appCal.get(Calendar.YEAR) == year &&
-            appCal.get(Calendar.MONTH) == month
-        }.sortedBy { it.dataOra }
+        return appointmentsByMonth["$year-$month"] ?: emptyList()
     }
 
-    val selectedDayAppointments = remember(selectedYear, selectedMonth, selectedDay, appointments) {
+    val selectedDayAppointments = remember(selectedYear, selectedMonth, selectedDay, appointmentsByDay) {
         getAppointmentsForDay(selectedYear, selectedMonth, selectedDay)
     }
 
@@ -145,7 +150,7 @@ fun CalendarScreen(
         set(Calendar.MILLISECOND, 0)
         add(Calendar.DAY_OF_MONTH, 1)
     }
-    val nextDayAppointments = remember(nextDayCal, appointments) {
+    val nextDayAppointments = remember(nextDayCal, appointmentsByDay) {
         getAppointmentsForDay(
             nextDayCal.get(Calendar.YEAR),
             nextDayCal.get(Calendar.MONTH),
@@ -153,13 +158,13 @@ fun CalendarScreen(
         )
     }
 
-    val monthAppointments = remember(displayYear, displayMonth, appointments) {
+    val monthAppointments = remember(displayYear, displayMonth, appointmentsByMonth) {
         getAppointmentsForMonth(displayYear, displayMonth)
     }
 
     val nextMonthYear = if (displayMonth == 11) displayYear + 1 else displayYear
     val nextMonth = if (displayMonth == 11) 0 else displayMonth + 1
-    val nextMonthAppointments = remember(nextMonthYear, nextMonth, appointments) {
+    val nextMonthAppointments = remember(nextMonthYear, nextMonth, appointmentsByMonth) {
         getAppointmentsForMonth(nextMonthYear, nextMonth)
     }
 

@@ -59,18 +59,10 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
         initialValue = emptyList()
     )
 
-    private var loadingStartTime = 0L
-    private val MIN_LOADING_DURATION = 1500L
-
     init {
         viewModelScope.launch {
             appointments.collect {
                 if (_uiState.value.isLoading) {
-                    val elapsed = System.currentTimeMillis() - loadingStartTime
-                    val remaining = MIN_LOADING_DURATION - elapsed
-                    if (remaining > 0) {
-                        kotlinx.coroutines.delay(remaining)
-                    }
                     _uiState.update { state -> state.copy(isLoading = false) }
                 }
             }
@@ -78,7 +70,6 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
     }
 
     fun refreshAppointments() {
-        loadingStartTime = System.currentTimeMillis()
         _uiState.update { it.copy(isLoading = true, error = null) }
     }
 
