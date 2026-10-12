@@ -15,7 +15,7 @@ object DirectSmsSender {
 
     private const val TAG = "DirectSmsSender"
 
-    suspend fun sendReminder(context: Context, appointmentId: String): Boolean {
+    suspend fun sendReminder(context: Context, appointmentId: String, forceSend: Boolean = false): Boolean {
         val notificationHelper = NotificationHelper(context)
         val repository = AppointmentRepositoryImpl(
             AppointmentDatabase.getInstance(context).appointmentDao()
@@ -27,7 +27,7 @@ object DirectSmsSender {
             return false
         }
 
-        if (appointment.reminderSent) {
+        if (appointment.reminderSent && !forceSend) {
             Log.d(TAG, "Promemoria già inviato per ${appointment.clientName}, skip")
             return true
         }

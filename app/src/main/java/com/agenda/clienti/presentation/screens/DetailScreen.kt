@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
@@ -90,6 +91,9 @@ fun DetailScreen(
     val fixedMinute by settingsPreferences.fixedMinute.collectAsState(initial = 0)
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showSingleSmsConfirm by remember { mutableStateOf(false) }
+    var isSendingReminder by remember { mutableStateOf(false) }
+    var smsPreviewText by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -308,6 +312,23 @@ fun DetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+
+                        Button(
+                            enabled = !isSendingReminder && appointment.isValidPhone(),
+                            onClick = {
+                                scope.launch {
+                                    val templateManager = com.agenda.clienti.sms.TemplateManager(context)
+                                    val template = templateManager.getTemplateById(appointment.templateId)
+                                    smsPreviewText = templateManager.substituteVariables(template, appointment)
+                                    showSingleSmsConfirm = true
+                                }
+                            }
+                        ) {
+                            Text(
+                                if (appointment.reminderSent) "Reinvia promemoria adesso"
+                                else "Invia promemoria adesso"
+                            )
+                        }
                     }
                 }
 
@@ -444,6 +465,88 @@ fun DetailScreen(
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
                     Text("Annulla")
+                }
+            }
+        )
+    }
+
+    // Dialog di conferma invio singolo SMS promemoria
+    if (showSingleSmsConfirm && appointment != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSendingReminder) showSingleSmsConfirm = false
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = if (appointment.reminderSent) "Reinvia promemoria SMS" else "Invia promemoria SMS",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Destinatario: ${appointment.clientName} (${appointment.clientPhone})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = "Anteprima testo:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Text(
+                            text = smsPreviewText,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSendingReminder,
+                    onClick = {
+                        isSendingReminder = true
+                        scope.launch {
+                            val success = com.agenda.clienti.sms.DirectSmsSender.sendReminder(
+                                context = context,
+                                appointmentId = appointment.id,
+                                forceSend = true
+                            )
+                            isSendingReminder = false
+                            showSingleSmsConfirm = false
+                            snackbarHostState.showSnackbar(
+                                if (success) "Promemoria SMS inviato con successo a ${appointment.clientName}"
+                                else "Errore durante l'invio dell'SMS"
+                            )
+                        }
+                    }
+                ) {
+                    Text("Conferma e Invia")
+                }
+            },
+            dismissButton = {
+                if (!isSendingReminder) {
+                    TextButton(onClick = { showSingleSmsConfirm = false }) {
+                        Text("Annulla")
+                    }
                 }
             }
         )
