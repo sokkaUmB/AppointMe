@@ -3,8 +3,11 @@ package com.agenda.clienti.sms
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.work.*
-import java.util.concurrent.TimeUnit
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -16,27 +19,26 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val appointmentId = intent.getStringExtra(EXTRA_APPOINTMENT_ID)
         if (appointmentId == null) {
-            android.util.Log.e(TAG, "Appointment ID mancante nell'intent")
+            Log.e(TAG, "Appointment ID mancante nell'intent")
             return
         }
 
-        android.util.Log.d(TAG, "Alarm ricevuto per appointmentId: $appointmentId")
+        Log.d(TAG, "⏰ Alarm svegliato per appointmentId: $appointmentId")
 
-        // Costruisce il data per SmsWorker
-        val inputData = Data.Builder()
-            .putString(SmsWorker.KEY_APPOINTMENT_ID, appointmentId)
-            .build()
+        val pendingResult = goAsync()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        // Crea il WorkRequest con backoff esponenziale (30s, max 3 tentativi)
-        val workRequest = OneTimeWorkRequestBuilder<SmsWorker>()
-            .setInputData(inputData)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .addTag(SmsScheduler.WORK_TAG)
-            .addTag("sms_work_$appointmentId")
-            .build()
-
-        WorkManager.getInstance(context).enqueue(workRequest)
-
-        android.util.Log.d(TAG, "Work pianificato per appointmentId: $appointmentId, workId: ${workRequest.id}")
+        scope.launch {
+            try {
+                val success = DirectSmsSender.sendReminder(context, appointmentId)
+                if (!success) {
+                    Log.w(TAG, "Invio diretto non riuscito per $appointmentId")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Eccezione durante l'invio diretto in AlarmReceiver", e)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 }

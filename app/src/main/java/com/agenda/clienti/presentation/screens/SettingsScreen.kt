@@ -76,13 +76,24 @@ fun SettingsScreen(
     var backupEnabled by remember { mutableStateOf(false) }
     var batteryOptimizationEnabled by remember { mutableStateOf(false) }
     var backupPendingActivation by remember { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
+    var exactAlarmPermissionGranted by remember { mutableStateOf(true) }
+
+    fun checkExactAlarmPermission(): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val alarmManager = context.getSystemService(android.app.AlarmManager::class.java)
+            alarmManager?.canScheduleExactAlarms() ?: true
+        } else {
+            true
+        }
+    }
     
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val pm = context.getSystemService(android.os.PowerManager::class.java)
                 batteryOptimizationEnabled = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+                exactAlarmPermissionGranted = checkExactAlarmPermission()
                 if (backupPendingActivation && batteryOptimizationEnabled) {
                     backupPendingActivation = false
                     backupEnabled = true
@@ -110,6 +121,7 @@ fun SettingsScreen(
     LaunchedEffect(Unit) {
         val pm = context.getSystemService(android.os.PowerManager::class.java)
         batteryOptimizationEnabled = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+        exactAlarmPermissionGranted = checkExactAlarmPermission()
     }
     var backupFailureCount by remember { mutableStateOf(0) }
     var showRestoreConfirmDialog by remember { mutableStateOf(false) }
@@ -128,6 +140,13 @@ fun SettingsScreen(
     var defaultReminderMinutes by remember { mutableStateOf(1440) }
     var defaultReminderMinutesText by remember { mutableStateOf("1440") }
     var isUserEditingReminder by remember { mutableStateOf(false) }
+
+    val isXiaomiDevice = remember {
+        android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+        android.os.Build.BRAND.equals("Xiaomi", ignoreCase = true) ||
+        android.os.Build.BRAND.equals("Redmi", ignoreCase = true) ||
+        android.os.Build.BRAND.equals("POCO", ignoreCase = true)
+    }
 
     // Notifica all'utente N minuti prima dell'appuntamento
     var userNotifEnabled by remember { mutableStateOf(true) }
@@ -321,6 +340,67 @@ fun SettingsScreen(
             data = Uri.parse("package:${context.packageName}")
         }
         context.startActivity(intent)
+    }
+
+    fun openExactAlarmSettings() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val intent = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun openMiuiAutostartSettings() {
+        try {
+            val intent = Intent().apply {
+                component = android.content.ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                )
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                }
+                context.startActivity(intent)
+            } catch (e2: Exception) {
+                // Ignore
+            }
+        }
+    }
+
+    fun openMiuiPowerkeeperSettings() {
+        try {
+            val intent = Intent("miui.intent.action.HIDDEN_APPS_CONFIG_ACTIVITY").apply {
+                putExtra("package_name", context.packageName)
+                putExtra("package_label", "AppointMe")
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val intent = Intent().apply {
+                    component = android.content.ComponentName(
+                        "com.miui.powerkeeper",
+                        "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
+                    )
+                    putExtra("package_name", context.packageName)
+                    putExtra("package_label", "AppointMe")
+                }
+                context.startActivity(intent)
+            } catch (e2: Exception) {
+                try {
+                    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                    context.startActivity(intent)
+                } catch (e3: Exception) {
+                    // Ignore
+                }
+            }
+        }
     }
 
     Scaffold(
@@ -801,7 +881,121 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            // ========== SVEGLIE E PROMEMORIA (EXACT ALARM) ==========
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    if (exactAlarmPermissionGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                    contentDescription = "Sveglie e promemoria",
+                                    tint = if (exactAlarmPermissionGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                                Column {
+                                    Text(
+                                        text = if (exactAlarmPermissionGranted) "Invio SMS puntuale attivo" else "Permesso allarmi esatti non concesso",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = if (exactAlarmPermissionGranted) {
+                                            "L'app può impostare allarmi esatti per inviare gli SMS al minuto stabilito"
+                                        } else {
+                                            "Senza questo permesso gli SMS potrebbero essere ritardati o non partire"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (!exactAlarmPermissionGranted) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { openExactAlarmSettings() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Alarm, contentDescription = "Sveglie e promemoria")
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Abilita allarmi esatti nelle impostazioni")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             
+            // ========== OTTIMIZZAZIONE XIAOMI / MIUI ==========
+            if (isXiaomiDevice) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Bolt,
+                                    contentDescription = "Ottimizzazione Xiaomi",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column {
+                                    Text(
+                                        text = "Protezione Xiaomi / MIUI",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "Impedisci a MIUI di terminare l'agenda o bloccare l'invio degli SMS a schermo spento",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            OutlinedButton(
+                                onClick = { openMiuiAutostartSettings() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.PowerSettingsNew, contentDescription = "Avvio automatico")
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("1. Abilita Avvio automatico")
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            OutlinedButton(
+                                onClick = { openMiuiPowerkeeperSettings() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.BatteryChargingFull, contentDescription = "Risparmio energetico MIUI")
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("2. Risparmio MIUI: Nessuna restrizione")
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
