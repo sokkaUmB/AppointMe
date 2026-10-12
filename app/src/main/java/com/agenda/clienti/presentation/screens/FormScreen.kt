@@ -1353,73 +1353,37 @@ fun FormScreen(
 
     // ========== DIALOG CONFLITTO ORARIO ==========
     if (showConflictDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        com.agenda.clienti.presentation.screens.form.dialogs.TimeConflictDialog(
+            onDismiss = {
                 showConflictDialog = false
                 pendingTimeSelection = null
-                isTimeManuallySet = true // Forza il ricalcolo del suggerimento
+                isTimeManuallySet = true
             },
-            title = { Text("⚠️ Conflitto orario") },
-            text = {
-                Text("Esiste già un appuntamento a quest'ora. Vuoi comunque inserirlo?")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingTimeSelection?.let { newTime ->
-                            selectedDate = newTime
-                            pendingTimeSelection = null
-                            showConflictDialog = false
-                            isTimeManuallySet = true // Mantiene l'ora manuale
-                        }
-                    }
-                ) {
-                    Text("Sì, inserisci")
+            onConfirm = {
+                pendingTimeSelection?.let { newTime ->
+                    selectedDate = newTime
+                    pendingTimeSelection = null
+                    showConflictDialog = false
+                    isTimeManuallySet = true
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showConflictDialog = false
-                        pendingTimeSelection = null
-                        isTimeManuallySet = true // Mantiene l'ora manuale
-                        showTimePicker = true
-                    }
-                ) {
-                    Text("No, modifica ora")
-                }
+            onChangeTime = {
+                showConflictDialog = false
+                pendingTimeSelection = null
+                isTimeManuallySet = true
+                showTimePicker = true
             }
         )
     }
 
     // ========== DIALOG CLIENTE DUPLICATO ==========
     if (showDuplicateClientDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        com.agenda.clienti.presentation.screens.form.dialogs.DuplicateClientDialog(
+            clientName = clientName,
+            onDismiss = { showDuplicateClientDialog = false },
+            onConfirm = {
                 showDuplicateClientDialog = false
-            },
-            title = { Text("⚠️ Cliente già presente") },
-            text = {
-                Text("Il cliente $clientName ha già un appuntamento in questa data. Vuoi comunque inserirlo?")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDuplicateClientDialog = false
-                        salvaAppuntamento()
-                    }
-                ) {
-                    Text("Sì, inserisci")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showDuplicateClientDialog = false
-                    }
-                ) {
-                    Text("No, annulla")
-                }
+                salvaAppuntamento()
             }
         )
     }
@@ -1427,68 +1391,28 @@ fun FormScreen(
     // ========== DIALOG SMS DI CONFERMA ==========
     if (pendingConfirmAppointment != null) {
         val appointment = pendingConfirmAppointment!!
-        var isSending by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { if (!isSending) {
+        var isSendingConfirm by remember { mutableStateOf(false) }
+        com.agenda.clienti.presentation.screens.form.dialogs.ImmediateConfirmSmsDialog(
+            appointment = appointment,
+            message = pendingConfirmMessage,
+            isSending = isSendingConfirm,
+            onDismiss = {
                 appointmentViewModel.clearPendingConfirm()
                 navController.navigateUp()
-            } },
-            title = { Text("📨 Invia SMS di conferma?") },
-            text = {
-                Column {
-                    Text("Invia subito questo messaggio a ${appointment.clientName} (${appointment.clientPhone})?")
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = pendingConfirmMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(8.dp)
-                        )
-                    }
-                    if (isSending) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "Invio in corso…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !isSending,
-                    onClick = {
-                        isSending = true
-                        scope.launch {
-                            val result = confirmationSmsSender.send(appointment, pendingConfirmMessage)
-                            if (result is ConfirmationSmsSender.SendResult.Error) {
-                                Toast.makeText(
-                                    context,
-                                    "SMS non inviato: ${result.reason}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                            appointmentViewModel.clearPendingConfirm()
-                            navController.navigateUp()
-                        }
+            onSend = {
+                isSendingConfirm = true
+                scope.launch {
+                    val result = confirmationSmsSender.send(appointment, pendingConfirmMessage)
+                    if (result is ConfirmationSmsSender.SendResult.Error) {
+                        Toast.makeText(
+                            context,
+                            "SMS non inviato: ${result.reason}",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
-                ) {
-                    Text("Invia")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isSending,
-                    onClick = {
-                        appointmentViewModel.clearPendingConfirm()
-                        navController.navigateUp()
-                    }
-                ) {
-                    Text("Non inviare")
+                    appointmentViewModel.clearPendingConfirm()
+                    navController.navigateUp()
                 }
             }
         )
