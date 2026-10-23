@@ -117,7 +117,7 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                     userNotificationScheduler.cancelFor(updated.id)
 
                     val dateChanged = oldDataOra != updated.dataOra
-                    if (dateChanged) {
+                    if (dateChanged || !updated.earlyReminderSent) {
                         repository.resetEarlyReminderSent(updated.id)
                     }
                     val effectiveAppointment = if (dateChanged) {
@@ -141,6 +141,7 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                                 if (sent) {
                                     repository.markReminderSentAt(effectiveAppointment.id, System.currentTimeMillis())
                                 }
+                                scheduleReminder(effectiveAppointment.copy(reminderSent = sent, reminderSentAt = if (sent) System.currentTimeMillis() else null))
                             } else {
                                 scheduleReminder(effectiveAppointment.copy(reminderSent = false, reminderSentAt = null))
                             }

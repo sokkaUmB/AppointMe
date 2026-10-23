@@ -26,13 +26,30 @@ data class Appointment(
     val earlyReminderSent: Boolean = false,
     val earlyReminderSentAt: Long? = null
 ) {
-    fun computeDefaultEarlyReminderTime(): Long {
+    fun computeDefaultEarlyReminderTime(now: Long = System.currentTimeMillis()): Long {
         val cal = Calendar.getInstance().apply { timeInMillis = dataOra }
         cal.add(Calendar.DAY_OF_YEAR, -5)
         cal.set(Calendar.HOUR_OF_DAY, 10)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
+
+        if (cal.timeInMillis <= now) {
+            val todayTenAm = Calendar.getInstance().apply {
+                timeInMillis = now
+                set(Calendar.HOUR_OF_DAY, 10)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+
+            return when {
+                todayTenAm > now && todayTenAm < dataOra -> todayTenAm
+                now + 15 * 60 * 1000L < dataOra -> now + 15 * 60 * 1000L
+                now < dataOra -> (now + dataOra) / 2
+                else -> cal.timeInMillis
+            }
+        }
         return cal.timeInMillis
     }
     fun isValid(): Boolean {

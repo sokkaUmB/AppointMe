@@ -157,6 +157,7 @@ fun FormScreen(
     // ========== PROMEMORIA ANTICIPATO (5 GIORNI PRIMA) ==========
     var earlyReminderEnabled by remember { mutableStateOf(false) }
     var earlyReminderDate by remember { mutableStateOf<Long?>(null) }
+    var isEarlyDateManuallySet by remember { mutableStateOf(false) }
     var showEarlyDatePicker by remember { mutableStateOf(false) }
     var showEarlyTimePicker by remember { mutableStateOf(false) }
 
@@ -258,6 +259,7 @@ fun FormScreen(
             customFixedMinute = appointment.customFixedMinute ?: fixedMinute
             earlyReminderEnabled = appointment.earlyReminderEnabled
             earlyReminderDate = appointment.earlyReminderDate ?: appointment.computeDefaultEarlyReminderTime()
+            isEarlyDateManuallySet = appointment.earlyReminderDate != null
 
             val savedTemplateId = appointment.templateId
             selectedTemplateId = savedTemplateId
@@ -1178,6 +1180,57 @@ fun FormScreen(
                             }
                         }
 
+                        val now = System.currentTimeMillis()
+                        if (currentEarlyDate <= now) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Attenzione: la data/ora impostata è già passata! Il promemoria anticipato non verrà inviato se non la sposti nel futuro.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        } else if (currentEarlyDate >= selectedDate) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Attenzione: il promemoria anticipato è impostato dopo l'orario dell'appuntamento!",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+
                         Text(
                             text = "ℹ️ Verrà inviato con il Template #2 dedicato ai promemoria anticipati.",
                             style = MaterialTheme.typography.bodySmall,
@@ -1363,6 +1416,7 @@ fun FormScreen(
                 isTimeManuallySet = false // Reset quando si cambia data
 
                 // Aggiorna proporzionalmente il promemoria anticipato sulla nuova data
+                // solo se non impostato manualmente o se la data manuale supera la nuova data appuntamento
                 if (earlyReminderEnabled) {
                     val prevEarly = earlyReminderDate
                     val earlyHour = if (prevEarly != null) {
@@ -1372,15 +1426,23 @@ fun FormScreen(
                         Calendar.getInstance().apply { timeInMillis = prevEarly }.get(Calendar.MINUTE)
                     } else 0
 
-                    val newEarlyCal = Calendar.getInstance().apply {
-                        timeInMillis = newDate
-                        add(Calendar.DAY_OF_YEAR, -5)
-                        set(Calendar.HOUR_OF_DAY, earlyHour)
-                        set(Calendar.MINUTE, earlyMinute)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
+                    if (!isEarlyDateManuallySet || (prevEarly != null && prevEarly >= newDate)) {
+                        val dummy = Appointment(
+                            title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = newDate
+                        )
+                        val defaultEarly = dummy.computeDefaultEarlyReminderTime()
+                        val newEarlyCal = Calendar.getInstance().apply {
+                            timeInMillis = defaultEarly
+                            set(Calendar.HOUR_OF_DAY, earlyHour)
+                            set(Calendar.MINUTE, earlyMinute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        earlyReminderDate = newEarlyCal.timeInMillis
+                        if (prevEarly != null && prevEarly >= newDate) {
+                            isEarlyDateManuallySet = false
+                        }
                     }
-                    earlyReminderDate = newEarlyCal.timeInMillis
                 }
 
                 showDatePicker = false
@@ -1481,6 +1543,7 @@ fun FormScreen(
                 earlyCal.set(Calendar.MONTH, month)
                 earlyCal.set(Calendar.DAY_OF_MONTH, day)
                 earlyReminderDate = earlyCal.timeInMillis
+                isEarlyDateManuallySet = true
                 showEarlyDatePicker = false
             },
             initialYear = earlyCal.get(Calendar.YEAR),

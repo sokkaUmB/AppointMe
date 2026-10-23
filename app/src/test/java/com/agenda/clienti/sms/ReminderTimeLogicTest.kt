@@ -351,5 +351,16 @@ class ReminderTimeLogicTest {
         val expected = calendar(2026, 9, 30, 11, 30).timeInMillis
         assertEquals(expected, newEarlyCal.timeInMillis)
     }
+
+    @Test
+    fun `computeDefaultEarlyReminderTime quando 5 giorni prima e nel passato non restituisce data passata`() {
+        val now = calendar(2026, 10, 23, 14, 0).timeInMillis
+        // Appuntamento tra 2 giorni: 25 ottobre 2026 ore 15:00
+        val app = appointment(dataOra = calendar(2026, 10, 25, 15, 0).timeInMillis)
+        val earlyTime = app.computeDefaultEarlyReminderTime(now = now)
+
+        assertTrue("L'anticipo deve essere futuro rispetto a now", earlyTime > now)
+        assertTrue("L'anticipo deve essere antecedente all'appuntamento", earlyTime < app.dataOra)
+    }
 }
 
