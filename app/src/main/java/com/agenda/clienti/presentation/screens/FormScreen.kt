@@ -206,6 +206,9 @@ fun FormScreen(
     var pendingTimeSelection by remember { mutableStateOf<Long?>(null) }
     var isTimeManuallySet by remember { mutableStateOf(false) }
     var showDuplicateClientDialog by remember { mutableStateOf(false) }
+    var showRescheduleConfirmDialog by remember { mutableStateOf(false) }
+    var pendingRescheduleAppointment by remember { mutableStateOf<Appointment?>(null) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
     // ========== SMS DI CONFERMA CON LINK CALENDARIO ==========
     val pendingConfirmAppointment by appointmentViewModel.pendingConfirmAppointment.collectAsState()
@@ -353,7 +356,15 @@ fun FormScreen(
                 earlyReminderSent = if (shouldResetEarlyReminder) false else base.earlyReminderSent,
                 earlyReminderSentAt = if (shouldResetEarlyReminder) null else base.earlyReminderSentAt
             )
-            appointmentViewModel.updateAppointment(updatedAppointment, base.dataOra)
+
+            val canSendRescheduleSms = dateChanged && base.isValidPhone() && base.dataOra > System.currentTimeMillis()
+            if (canSendRescheduleSms) {
+                pendingRescheduleAppointment = updatedAppointment
+                showRescheduleConfirmDialog = true
+                return
+            }
+
+            appointmentViewModel.updateAppointment(updatedAppointment, base.dataOra, sendCancellationSms = false)
             navController.navigateUp()
         } else {
             val earlyTime = if (earlyReminderEnabled) {
@@ -601,8 +612,7 @@ fun FormScreen(
                     if (isEdit && editingAppointment != null) {
                         IconButton(
                             onClick = {
-                                appointmentViewModel.deleteAppointment(appointmentId)
-                                navController.navigateUp()
+                                showDeleteConfirmDialog = true
                             }
                         ) {
                             Icon(
@@ -1717,6 +1727,54 @@ fun FormScreen(
                     appointmentViewModel.clearPendingConfirm()
                     navController.navigateUp()
                 }
+            }
+        )
+    }
+
+    // ========== DIALOG SPOSTAMENTO APPUNTAMENTO ==========
+    if (showRescheduleConfirmDialog && pendingRescheduleAppointment != null && editingAppointment != null) {
+        val apptToUpdate = pendingRescheduleAppointment!!
+        val oldTime = editingAppointment.dataOra
+        com.agenda.clienti.presentation.screens.form.dialogs.RescheduleAppointmentDialog(
+            oldDataOra = oldTime,
+            newDataOra = apptToUpdate.dataOra,
+            clientName = apptToUpdate.clientName,
+            onConfirmWithSms = {
+                appointmentViewModel.updateAppointment(apptToUpdate, oldTime, sendCancellationSms = true)
+                showRescheduleConfirmDialog = false
+                navController.navigateUp()
+            },
+            onConfirmWithoutSms = {
+                appointmentViewModel.updateAppointment(apptToUpdate, oldTime, sendCancellationSms = false)
+                showRescheduleConfirmDialog = false
+                navController.navigateUp()
+            },
+            onDismiss = {
+                showRescheduleConfirmDialog = false
+            }
+        )
+    }
+
+    // ========== DIALOG ELIMINAZIONE APPUNTAMENTO ==========
+    if (showDeleteConfirmDialog && editingAppointment != null) {
+        val apptToDelete = editingAppointment
+        com.agenda.clienti.presentation.screens.form.dialogs.DeleteAppointmentDialog(
+            clientName = apptToDelete.clientName,
+            dataOra = apptToDelete.dataOra,
+            isFuture = apptToDelete.dataOra > System.currentTimeMillis(),
+            hasPhone = apptToDelete.isValidPhone(),
+            onConfirmWithSms = {
+                showDeleteConfirmDialog = false
+                appointmentViewModel.deleteAppointment(apptToDelete.id, sendCancellationSms = true)
+                navController.navigateUp()
+            },
+            onConfirmWithoutSms = {
+                showDeleteConfirmDialog = false
+                appointmentViewModel.deleteAppointment(apptToDelete.id, sendCancellationSms = false)
+                navController.navigateUp()
+            },
+            onDismiss = {
+                showDeleteConfirmDialog = false
             }
         )
     }

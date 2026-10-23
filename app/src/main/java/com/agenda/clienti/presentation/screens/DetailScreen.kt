@@ -548,51 +548,29 @@ fun DetailScreen(
     }
 
     // Dialog di conferma eliminazione appuntamento
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
-            title = {
-                Text(
-                    text = "Elimina appuntamento",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Text(
-                    text = "Sei sicuro di voler eliminare questo appuntamento? Questa azione non può essere annullata.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteAppointment(appointmentId)
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Appuntamento eliminato")
-                        }
-                        showDeleteConfirm = false
-                        navController.navigateUp()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text("Elimina")
+    if (showDeleteConfirm && appointment != null) {
+        com.agenda.clienti.presentation.screens.form.dialogs.DeleteAppointmentDialog(
+            clientName = appointment.clientName,
+            dataOra = appointment.dataOra,
+            isFuture = appointment.dataOra > System.currentTimeMillis(),
+            hasPhone = appointment.isValidPhone(),
+            onConfirmWithSms = {
+                viewModel.deleteAppointment(appointmentId, sendCancellationSms = true)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato e SMS inviato")
                 }
+                showDeleteConfirm = false
+                navController.navigateUp()
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Annulla")
+            onConfirmWithoutSms = {
+                viewModel.deleteAppointment(appointmentId, sendCancellationSms = false)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato")
                 }
-            }
+                showDeleteConfirm = false
+                navController.navigateUp()
+            },
+            onDismiss = { showDeleteConfirm = false }
         )
     }
 

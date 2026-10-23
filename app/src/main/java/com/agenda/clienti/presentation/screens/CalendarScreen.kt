@@ -73,6 +73,7 @@ fun CalendarScreen(
     var pdfResult by remember { mutableStateOf<PdfGenerator.PdfResult?>(null) }
 
     var showBatchSmsDialog by remember { mutableStateOf(false) }
+    var appointmentPendingDelete by remember { mutableStateOf<Appointment?>(null) }
 
     val pdfSaveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -652,7 +653,7 @@ fun CalendarScreen(
                                     navController.navigate("detail/${appointment.id}")
                                 },
                                 onDelete = { id ->
-                                    viewModel.deleteAppointment(id)
+                                    appointmentPendingDelete = appointments.find { it.id == id }
                                 },
                                 onRestore = { restored ->
                                     viewModel.restoreAppointment(restored)
@@ -751,7 +752,7 @@ fun CalendarScreen(
                                         navController.navigate("detail/${appointment.id}")
                                     },
                                     onDelete = { id ->
-                                        viewModel.deleteAppointment(id)
+                                        appointmentPendingDelete = appointments.find { it.id == id }
                                     },
                                     onRestore = { restored ->
                                         viewModel.restoreAppointment(restored)
@@ -841,7 +842,7 @@ fun CalendarScreen(
                                         navController.navigate("detail/${appointment.id}")
                                     },
                                     onDelete = { id ->
-                                        viewModel.deleteAppointment(id)
+                                        appointmentPendingDelete = appointments.find { it.id == id }
                                     },
                                     onRestore = { restored ->
                                         viewModel.restoreAppointment(restored)
@@ -935,7 +936,7 @@ fun CalendarScreen(
                                         navController.navigate("detail/${appointment.id}")
                                     },
                                     onDelete = { id ->
-                                        viewModel.deleteAppointment(id)
+                                        appointmentPendingDelete = appointments.find { it.id == id }
                                     },
                                     onRestore = { restored ->
                                         viewModel.restoreAppointment(restored)
@@ -989,6 +990,33 @@ fun CalendarScreen(
             scope = scope,
             snackbarHostState = snackbarHostState,
             onDismiss = { showBatchSmsDialog = false }
+        )
+    }
+
+    if (appointmentPendingDelete != null) {
+        val appt = appointmentPendingDelete!!
+        com.agenda.clienti.presentation.screens.form.dialogs.DeleteAppointmentDialog(
+            clientName = appt.clientName,
+            dataOra = appt.dataOra,
+            isFuture = appt.dataOra > System.currentTimeMillis(),
+            hasPhone = appt.isValidPhone(),
+            onConfirmWithSms = {
+                viewModel.deleteAppointment(appt.id, sendCancellationSms = true)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato e SMS inviato")
+                }
+                appointmentPendingDelete = null
+            },
+            onConfirmWithoutSms = {
+                viewModel.deleteAppointment(appt.id, sendCancellationSms = false)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato")
+                }
+                appointmentPendingDelete = null
+            },
+            onDismiss = {
+                appointmentPendingDelete = null
+            }
         )
     }
 }

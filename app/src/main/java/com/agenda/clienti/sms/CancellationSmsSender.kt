@@ -36,8 +36,8 @@ class CancellationSmsSender(private val context: Context) {
         data class Error(val reason: String) : SendResult()
     }
 
-    suspend fun send(appointment: Appointment, oldDataOra: Long): SendResult {
-        if (!shouldSendCancellation(appointment.reminderSent, oldDataOra, System.currentTimeMillis())) {
+    suspend fun send(appointment: Appointment, oldDataOra: Long, forceSend: Boolean = false): SendResult {
+        if (!forceSend && !shouldSendCancellation(appointment.reminderSent, oldDataOra, System.currentTimeMillis())) {
             Log.i(TAG, "SMS cancellazione non inviato: appuntamento trascorso o promemoria mai inviato")
             return SendResult.Error("Appuntamento trascorso: SMS non inviato")
         }
