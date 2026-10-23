@@ -22,12 +22,12 @@ class TemplateManager(private val context: Context) {
         private val TEMPLATE_4 = stringPreferencesKey("template_4")
         private val ACTIVE_TEMPLATE = intPreferencesKey("active_template")
         private val TEMPLATES_VERSION = intPreferencesKey("templates_version")
-        const val CURRENT_TEMPLATES_VERSION = 2
+        const val CURRENT_TEMPLATES_VERSION = 3
 
         // ✅ Template di default
         val DEFAULT_TEMPLATES = listOf(
-            "Ciao {smsName}, ti ricordo l'appuntamento di domani, {day} {dayNumber} alle ore {time} 😊",
-            "Ciao {smsName}, ti chiedo conferma per l'appuntamento del {day} {dayNumber} alle {time}. Aspetto tue notizie. Gloria 😊",
+            "Ciao {smsName}, ti ricordo l'appuntamento di domani, {day} {dayNumber} {month} alle ore {time}. 😊",
+            "Ciao {smsName}, ti chiedo conferma per l'appuntamento di {day} {dayNumber} {month} alle ore {time}. Aspetto tue notizie. Gloria😊",
             "Ciao {smsName}, conferma appuntamento per {day} {dayNumber} alle {time}",
             "Ricordo: {smsName} - {day} {dayNumber} alle {time}"
         )
@@ -61,8 +61,10 @@ class TemplateManager(private val context: Context) {
             // Data e ora formattate
             val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.ITALIAN)
             val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
+            val monthFormat = SimpleDateFormat("MMMM", Locale.ITALIAN)
             val formattedDate = dateFormat.format(Date(appointment.dataOra))
             val formattedTime = timeFormat.format(Date(appointment.dataOra))
+            val formattedMonth = monthFormat.format(Date(appointment.dataOra))
             
             return template
                 .replace("{title}", appointment.title)
@@ -70,6 +72,7 @@ class TemplateManager(private val context: Context) {
                 .replace("{smsName}", smsName)
                 .replace("{day}", dayName)
                 .replace("{dayNumber}", dayNumber)
+                .replace("{month}", formattedMonth)
                 .replace("{date}", formattedDate)
                 .replace("{time}", formattedTime)
                 .replace("{clientPhone}", appointment.clientPhone)

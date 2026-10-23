@@ -191,7 +191,7 @@ fun FormScreen(
     var templateList by remember { mutableStateOf(emptyList<Pair<Int, String>>()) }
     var selectedTemplateId by remember { mutableStateOf(editingAppointment?.templateId ?: 1) }
     var selectedTemplateText by remember { mutableStateOf("") }
-    val defaultTemplateText = "Ciao {smsName}, ti ricordo l'appuntamento di domani, {day} {dayNumber} alle ore {time} 😊"
+    val defaultTemplateText = "Ciao {smsName}, ti ricordo l'appuntamento di domani, {day} {dayNumber} {month} alle ore {time}. 😊"
     var showTemplateBottomSheet by remember { mutableStateOf(false) }
 
     // ========== DROPDOWN CLIENTI ==========

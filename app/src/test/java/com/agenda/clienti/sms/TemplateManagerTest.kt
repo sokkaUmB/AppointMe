@@ -17,9 +17,9 @@ class TemplateManagerTest {
     }
 
     @Test
-    fun `substituteVariables Template 1 formatta correttamente data ora e mantiene emoji`() {
-        // Lunedì 28 Settembre 2026 alle 15:30
-        val dataOra = calendar(2026, 9, 28, 15, 30).timeInMillis
+    fun `substituteVariables Template 1 formatta correttamente data ora mese e mantiene emoji`() {
+        // Lunedì 26 Ottobre 2026 alle 09:00 (esempio utente)
+        val dataOra = calendar(2026, 10, 26, 9, 0).timeInMillis
         val appointment = Appointment(
             id = "test-1",
             title = "Taglio",
@@ -33,15 +33,15 @@ class TemplateManagerTest {
         val result = TemplateManager.substituteVariables(template, appointment)
 
         assertEquals(
-            "Ciao Mario, ti ricordo l'appuntamento di domani, LUNEDÌ 28 alle ore 15:30 😊",
+            "Ciao Mario, ti ricordo l'appuntamento di domani, LUNEDÌ 26 ottobre alle ore 09:00. 😊",
             result
         )
     }
 
     @Test
-    fun `substituteVariables Template 2 formatta correttamente data ora e mantiene emoji`() {
-        // Venerdì 2 Ottobre 2026 alle 10:00
-        val dataOra = calendar(2026, 10, 2, 10, 0).timeInMillis
+    fun `substituteVariables Template 2 formatta correttamente data ora mese e mantiene emoji`() {
+        // Lunedì 26 Ottobre 2026 alle 09:00 (esempio utente)
+        val dataOra = calendar(2026, 10, 26, 9, 0).timeInMillis
         val appointment = Appointment(
             id = "test-2",
             title = "Piega",
@@ -55,7 +55,7 @@ class TemplateManagerTest {
         val result = TemplateManager.substituteVariables(template, appointment)
 
         assertEquals(
-            "Ciao Anna, ti chiedo conferma per l'appuntamento del VENERDÌ 02 alle 10:00. Aspetto tue notizie. Gloria 😊",
+            "Ciao Anna, ti chiedo conferma per l'appuntamento di LUNEDÌ 26 ottobre alle ore 09:00. Aspetto tue notizie. Gloria😊",
             result
         )
     }
@@ -76,6 +76,7 @@ class TemplateManagerTest {
         val result = TemplateManager.substituteVariables(template, appointment)
 
         assertTrue(result.startsWith("Ciao Luca Verdi, ti ricordo"))
-        assertTrue(result.endsWith("😊"))
+        assertTrue(result.contains("settembre"))
+        assertTrue(result.endsWith(". 😊"))
     }
 }
