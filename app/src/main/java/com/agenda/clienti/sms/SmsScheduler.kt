@@ -39,32 +39,6 @@ class SmsScheduler(private val context: Context) {
         Log.d("SmsScheduler", "   baseTriggerTime: $baseTriggerTime")
         Log.d("SmsScheduler", "   now: $now")
 
-        if (baseTriggerTime <= now) {
-            Log.d("SmsScheduler", "⏰ Trigger time già passato, non programmo SMS")
-            return
-        }
-
-        // Calcola lo staggering: 60s per ogni appuntamento precedente nello stesso batch
-        val allAppointments = repository.getAll().first()
-        val staggerDelay = ReminderTimeLogic.computeStaggerDelayMillis(
-            allAppointments, appointment.id, baseTriggerTime,
-            globalFixedMode, globalFixedHour, globalFixedMinute
-        )
-        val finalTriggerTime = baseTriggerTime + staggerDelay
-
-        Log.d("SmsScheduler", "   staggerDelay: $staggerDelay ms")
-        Log.d("SmsScheduler", "   finalTriggerTime: $finalTriggerTime (${(finalTriggerTime - now) / 60000} minuti)")
-
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            putExtra(AlarmReceiver.EXTRA_APPOINTMENT_ID, appointment.id)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            appointment.id.hashCode(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val showIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_APPOINTMENT_ID, appointment.id)
@@ -77,24 +51,51 @@ class SmsScheduler(private val context: Context) {
         )
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val alarmClockInfo = AlarmManager.AlarmClockInfo(finalTriggerTime, showPendingIntent)
-        try {
-            alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
-        } catch (e: SecurityException) {
-            // Alcune ROM (es. MIUI 12) richiedono SCHEDULE_EXACT_ALARM anche per
-            // setAlarmClock: fallback a allarme con finestra di 10 minuti
-            Log.w("SmsScheduler", "setAlarmClock rifiutato, fallback a setWindow", e)
-            alarmManager.setWindow(
-                AlarmManager.RTC_WAKEUP,
-                finalTriggerTime,
-                10 * 60_000L,
-                pendingIntent
+
+        // ========== 1. PROGRAMMAZIONE SMS STANDARD ==========
+        if (!appointment.reminderSent && baseTriggerTime > now) {
+            // Calcola lo staggering: 60s per ogni appuntamento precedente nello stesso batch
+            val allAppointments = repository.getAll().first()
+            val staggerDelay = ReminderTimeLogic.computeStaggerDelayMillis(
+                allAppointments, appointment.id, baseTriggerTime,
+                globalFixedMode, globalFixedHour, globalFixedMinute
             )
+            val finalTriggerTime = baseTriggerTime + staggerDelay
+
+            Log.d("SmsScheduler", "   staggerDelay: $staggerDelay ms")
+            Log.d("SmsScheduler", "   finalTriggerTime: $finalTriggerTime (${(finalTriggerTime - now) / 60000} minuti)")
+
+            val intent = Intent(context, AlarmReceiver::class.java).apply {
+                putExtra(AlarmReceiver.EXTRA_APPOINTMENT_ID, appointment.id)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                appointment.id.hashCode(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val alarmClockInfo = AlarmManager.AlarmClockInfo(finalTriggerTime, showPendingIntent)
+            try {
+                alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
+            } catch (e: SecurityException) {
+                // Alcune ROM (es. MIUI 12) richiedono SCHEDULE_EXACT_ALARM anche per
+                // setAlarmClock: fallback a allarme con finestra di 10 minuti
+                Log.w("SmsScheduler", "setAlarmClock rifiutato, fallback a setWindow", e)
+                alarmManager.setWindow(
+                    AlarmManager.RTC_WAKEUP,
+                    finalTriggerTime,
+                    10 * 60_000L,
+                    pendingIntent
+                )
+            }
+
+            Log.d("SmsScheduler", "✅ SMS standard programmato per ${appointment.clientName} (stagger ${staggerDelay/1000}s)")
+        } else {
+            Log.d("SmsScheduler", "⏰ SMS standard non programmato (inviato=${appointment.reminderSent}, trigger=$baseTriggerTime <= now=$now)")
         }
 
-        Log.d("SmsScheduler", "✅ SMS standard programmato per ${appointment.clientName} (stagger ${staggerDelay/1000}s)")
-
-        // ========== PROGRAMMAZIONE PROMEMORIA ANTICIPATO (SE ABILITATO E NON ANCORA INVIATO) ==========
+        // ========== 2. PROGRAMMAZIONE PROMEMORIA ANTICIPATO (SE ABILITATO E NON ANCORA INVIATO) ==========
         if (appointment.earlyReminderEnabled && !appointment.earlyReminderSent) {
             val earlyTriggerTime = appointment.earlyReminderDate ?: appointment.computeDefaultEarlyReminderTime()
             if (earlyTriggerTime > now) {

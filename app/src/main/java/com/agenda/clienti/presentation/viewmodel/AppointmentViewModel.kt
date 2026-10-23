@@ -117,35 +117,44 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                     userNotificationScheduler.cancelFor(updated.id)
 
                     val dateChanged = oldDataOra != updated.dataOra
+                    if (dateChanged) {
+                        repository.resetEarlyReminderSent(updated.id)
+                    }
+                    val effectiveAppointment = if (dateChanged) {
+                        updated.copy(earlyReminderSent = false, earlyReminderSentAt = null)
+                    } else updated
+
                     val autoMoveSmsEnabled = settingsPreferences.autoMoveSmsEnabled.first()
 
                     when (MoveSmsLogic.decide(
-                        updated.reminderSent, dateChanged, autoMoveSmsEnabled
+                        effectiveAppointment.reminderSent, dateChanged, autoMoveSmsEnabled
                     )) {
                         MoveSmsLogic.MoveSmsAction.CancelAndRebook -> {
-                            cancellationSmsSender.send(updated, oldDataOra)
-                            repository.resetReminderSent(updated.id)
+                            cancellationSmsSender.send(effectiveAppointment, oldDataOra)
+                            repository.resetReminderSent(effectiveAppointment.id)
 
                             if (ReminderTimeLogic.shouldSendImmediateReminder(
-                                    updated.dataOra, System.currentTimeMillis()
+                                    effectiveAppointment.dataOra, System.currentTimeMillis()
                                 )
                             ) {
-                                val sent = sendImmediateReminder(updated)
+                                val sent = sendImmediateReminder(effectiveAppointment)
                                 if (sent) {
-                                    repository.markReminderSentAt(updated.id, System.currentTimeMillis())
+                                    repository.markReminderSentAt(effectiveAppointment.id, System.currentTimeMillis())
                                 }
                             } else {
-                                scheduleReminder(updated.copy(reminderSent = false, reminderSentAt = null))
+                                scheduleReminder(effectiveAppointment.copy(reminderSent = false, reminderSentAt = null))
                             }
                         }
                         MoveSmsLogic.MoveSmsAction.RebookOnly -> {
-                            scheduleReminder(updated.copy(reminderSent = false, reminderSentAt = null))
+                            scheduleReminder(effectiveAppointment.copy(reminderSent = false, reminderSentAt = null))
                         }
                         MoveSmsLogic.MoveSmsAction.ScheduleNormal -> {
-                            scheduleReminder(updated)
+                            scheduleReminder(effectiveAppointment)
                         }
                         MoveSmsLogic.MoveSmsAction.None -> {
-                            // Nessuna azione
+                            // Se la data dell'appuntamento non è cambiata ma è stato modificato l'anticipo o altre impostazioni,
+                            // riprogrammiamo comunque per aggiornare l'allarme anticipato o standard
+                            scheduleReminder(effectiveAppointment)
                         }
                     }
 

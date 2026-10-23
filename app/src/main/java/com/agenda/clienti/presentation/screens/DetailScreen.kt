@@ -379,7 +379,9 @@ fun DetailScreen(
                                         earlyReminderEnabled = enabled,
                                         earlyReminderDate = if (enabled && appointment.earlyReminderDate == null) {
                                             appointment.computeDefaultEarlyReminderTime()
-                                        } else appointment.earlyReminderDate
+                                        } else appointment.earlyReminderDate,
+                                        earlyReminderSent = if (enabled && !appointment.earlyReminderEnabled) false else appointment.earlyReminderSent,
+                                        earlyReminderSentAt = if (enabled && !appointment.earlyReminderEnabled) null else appointment.earlyReminderSentAt
                                     )
                                     viewModel.updateAppointment(updated, appointment.dataOra)
                                 }

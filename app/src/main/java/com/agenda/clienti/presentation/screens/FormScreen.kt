@@ -324,6 +324,16 @@ fun FormScreen(
                 Toast.makeText(context, "Dati non ancora caricati, riprova", Toast.LENGTH_SHORT).show()
                 return
             }
+            val dateChanged = base.dataOra != selectedDate
+            val targetEarlyDate = if (earlyReminderEnabled) {
+                earlyReminderDate ?: Appointment(
+                    title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = selectedDate
+                ).computeDefaultEarlyReminderTime()
+            } else null
+            val earlyDateChanged = base.earlyReminderDate != targetEarlyDate
+            val earlyEnabledChanged = base.earlyReminderEnabled != earlyReminderEnabled
+            val shouldResetEarlyReminder = (dateChanged || earlyDateChanged || earlyEnabledChanged) && earlyReminderEnabled
+
             val updatedAppointment = base.copy(
                 clientName = clientName,
                 clientSmsName = clientSmsName,
@@ -337,9 +347,9 @@ fun FormScreen(
                 customFixedHour = if (reminderModeOverride == "fixed") customFixedHour else null,
                 customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null,
                 earlyReminderEnabled = earlyReminderEnabled,
-                earlyReminderDate = if (earlyReminderEnabled) {
-                    earlyReminderDate ?: base.computeDefaultEarlyReminderTime()
-                } else null
+                earlyReminderDate = targetEarlyDate,
+                earlyReminderSent = if (shouldResetEarlyReminder) false else base.earlyReminderSent,
+                earlyReminderSentAt = if (shouldResetEarlyReminder) null else base.earlyReminderSentAt
             )
             appointmentViewModel.updateAppointment(updatedAppointment, base.dataOra)
             navController.navigateUp()
@@ -1348,8 +1358,31 @@ fun FormScreen(
             onDismissRequest = { showDatePicker = false },
             onDateSelected = { year, month, day ->
                 calendar.set(year, month, day)
-                selectedDate = calendar.timeInMillis
+                val newDate = calendar.timeInMillis
+                selectedDate = newDate
                 isTimeManuallySet = false // Reset quando si cambia data
+
+                // Aggiorna proporzionalmente il promemoria anticipato sulla nuova data
+                if (earlyReminderEnabled) {
+                    val prevEarly = earlyReminderDate
+                    val earlyHour = if (prevEarly != null) {
+                        Calendar.getInstance().apply { timeInMillis = prevEarly }.get(Calendar.HOUR_OF_DAY)
+                    } else 10
+                    val earlyMinute = if (prevEarly != null) {
+                        Calendar.getInstance().apply { timeInMillis = prevEarly }.get(Calendar.MINUTE)
+                    } else 0
+
+                    val newEarlyCal = Calendar.getInstance().apply {
+                        timeInMillis = newDate
+                        add(Calendar.DAY_OF_YEAR, -5)
+                        set(Calendar.HOUR_OF_DAY, earlyHour)
+                        set(Calendar.MINUTE, earlyMinute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    earlyReminderDate = newEarlyCal.timeInMillis
+                }
+
                 showDatePicker = false
             },
             initialYear = calendar.get(Calendar.YEAR),

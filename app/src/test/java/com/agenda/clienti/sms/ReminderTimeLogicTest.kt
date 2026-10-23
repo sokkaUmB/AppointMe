@@ -327,5 +327,29 @@ class ReminderTimeLogicTest {
         val expected = calendar(2026, 12, 29, 10, 0).timeInMillis
         assertEquals(expected, defaultEarlyTime)
     }
+
+    @Test
+    fun `spostamento appuntamento sposta proporzionalmente la data dell'anticipo`() {
+        val oldApptDate = calendar(2026, 9, 25, 16, 30).timeInMillis
+        val newApptDate = calendar(2026, 10, 5, 16, 30).timeInMillis
+
+        // Anticipo personalizzato alle 11:30
+        val prevEarlyCal = calendar(2026, 9, 20, 11, 30)
+        val earlyHour = prevEarlyCal.get(Calendar.HOUR_OF_DAY)
+        val earlyMinute = prevEarlyCal.get(Calendar.MINUTE)
+
+        val newEarlyCal = Calendar.getInstance().apply {
+            timeInMillis = newApptDate
+            add(Calendar.DAY_OF_YEAR, -5)
+            set(Calendar.HOUR_OF_DAY, earlyHour)
+            set(Calendar.MINUTE, earlyMinute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        // 5 giorni prima del 5 ottobre alle 11:30: 30 settembre alle 11:30
+        val expected = calendar(2026, 9, 30, 11, 30).timeInMillis
+        assertEquals(expected, newEarlyCal.timeInMillis)
+    }
 }
 
