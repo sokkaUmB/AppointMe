@@ -20,8 +20,21 @@ data class Appointment(
     val customFixedHour: Int? = null,
     val customFixedMinute: Int? = null,
     val confirmationSmsSent: Boolean = false,
-    val reminderSentAt: Long? = null
+    val reminderSentAt: Long? = null,
+    val earlyReminderEnabled: Boolean = false,
+    val earlyReminderDate: Long? = null,
+    val earlyReminderSent: Boolean = false,
+    val earlyReminderSentAt: Long? = null
 ) {
+    fun computeDefaultEarlyReminderTime(): Long {
+        val cal = Calendar.getInstance().apply { timeInMillis = dataOra }
+        cal.add(Calendar.DAY_OF_YEAR, -5)
+        cal.set(Calendar.HOUR_OF_DAY, 10)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
     fun isValid(): Boolean {
         return title.isNotBlank() &&
                 clientName.isNotBlank() &&

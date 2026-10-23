@@ -292,4 +292,40 @@ class ReminderTimeLogicTest {
             calendar(2026, 9, 27, 9, 0).timeInMillis, now
         ))
     }
+
+    // ---------- Early Reminder (Secondo SMS) ----------
+
+    @Test
+    fun `computeDefaultEarlyReminderTime imposta esattamente 5 giorni prima alle 10 00`() {
+        // Appuntamento venerdì 25 settembre 2026 alle 16:30
+        val app = appointment(dataOra = calendar(2026, 9, 25, 16, 30).timeInMillis)
+        val defaultEarlyTime = app.computeDefaultEarlyReminderTime()
+
+        // 5 giorni prima: domenica 20 settembre 2026 alle 10:00
+        val expected = calendar(2026, 9, 20, 10, 0).timeInMillis
+        assertEquals(expected, defaultEarlyTime)
+    }
+
+    @Test
+    fun `computeDefaultEarlyReminderTime a cavallo del cambio mese`() {
+        // Appuntamento 3 marzo 2026 alle 11:00 (febbraio 2026 ha 28 giorni)
+        val app = appointment(dataOra = calendar(2026, 3, 3, 11, 0).timeInMillis)
+        val defaultEarlyTime = app.computeDefaultEarlyReminderTime()
+
+        // 5 giorni prima: 26 febbraio 2026 alle 10:00
+        val expected = calendar(2026, 2, 26, 10, 0).timeInMillis
+        assertEquals(expected, defaultEarlyTime)
+    }
+
+    @Test
+    fun `computeDefaultEarlyReminderTime a cavallo dell'anno`() {
+        // Appuntamento 3 gennaio 2027 alle 15:00
+        val app = appointment(dataOra = calendar(2027, 1, 3, 15, 0).timeInMillis)
+        val defaultEarlyTime = app.computeDefaultEarlyReminderTime()
+
+        // 5 giorni prima: 29 dicembre 2026 alle 10:00
+        val expected = calendar(2026, 12, 29, 10, 0).timeInMillis
+        assertEquals(expected, defaultEarlyTime)
+    }
 }
+

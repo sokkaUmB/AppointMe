@@ -92,13 +92,48 @@ class SmsScheduler(private val context: Context) {
             )
         }
 
-        Log.d("SmsScheduler", "✅ SMS programmato con AlarmManager per ${appointment.clientName} (stagger ${staggerDelay/1000}s)")
+        Log.d("SmsScheduler", "✅ SMS standard programmato per ${appointment.clientName} (stagger ${staggerDelay/1000}s)")
+
+        // ========== PROGRAMMAZIONE PROMEMORIA ANTICIPATO (SE ABILITATO E NON ANCORA INVIATO) ==========
+        if (appointment.earlyReminderEnabled && !appointment.earlyReminderSent) {
+            val earlyTriggerTime = appointment.earlyReminderDate ?: appointment.computeDefaultEarlyReminderTime()
+            if (earlyTriggerTime > now) {
+                val earlyIntent = Intent(context, AlarmReceiver::class.java).apply {
+                    putExtra(AlarmReceiver.EXTRA_APPOINTMENT_ID, appointment.id)
+                    putExtra(AlarmReceiver.EXTRA_IS_EARLY_REMINDER, true)
+                }
+                val earlyPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    (appointment.id + "_early").hashCode(),
+                    earlyIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val earlyClockInfo = AlarmManager.AlarmClockInfo(earlyTriggerTime, showPendingIntent)
+                try {
+                    alarmManager.setAlarmClock(earlyClockInfo, earlyPendingIntent)
+                    Log.d("SmsScheduler", "✅ SMS anticipato programmato per ${appointment.clientName} alle $earlyTriggerTime")
+                } catch (e: SecurityException) {
+                    Log.w("SmsScheduler", "setAlarmClock anticipato rifiutato, fallback a setWindow", e)
+                    alarmManager.setWindow(
+                        AlarmManager.RTC_WAKEUP,
+                        earlyTriggerTime,
+                        10 * 60_000L,
+                        earlyPendingIntent
+                    )
+                }
+            } else {
+                Log.d("SmsScheduler", "⏰ Trigger time anticipato già passato ($earlyTriggerTime <= $now), skip")
+            }
+        }
     }
 
     fun cancelReminder(appointmentId: String) {
         // Cancella eventuali Work SMS già in coda per questo appuntamento
         WorkManager.getInstance(context).cancelAllWorkByTag("sms_work_$appointmentId")
 
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        // Cancella allarme standard
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(AlarmReceiver.EXTRA_APPOINTMENT_ID, appointmentId)
         }
@@ -108,21 +143,35 @@ class SmsScheduler(private val context: Context) {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
-        Log.d("SmsScheduler", "❌ Promemoria cancellato per $appointmentId")
+
+        // Cancella allarme anticipato
+        val earlyIntent = Intent(context, AlarmReceiver::class.java).apply {
+            putExtra(AlarmReceiver.EXTRA_APPOINTMENT_ID, appointmentId)
+            putExtra(AlarmReceiver.EXTRA_IS_EARLY_REMINDER, true)
+        }
+        val earlyPendingIntent = PendingIntent.getBroadcast(
+            context,
+            (appointmentId + "_early").hashCode(),
+            earlyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(earlyPendingIntent)
+        earlyPendingIntent.cancel()
+
+        Log.d("SmsScheduler", "❌ Promemoria standard e anticipato cancellati per $appointmentId")
     }
 
     /**
      * Riprogramma gli allarmi SMS per tutti gli appuntamenti futuri
      * non ancora inviati. Ricalcola lo staggering completo.
-     * Usato dopo la cancellazione di un appuntamento.
+     * Usato dopo la cancellazione o modifica di un appuntamento.
      */
     suspend fun rescheduleAllFuture() {
         val now = System.currentTimeMillis()
         val future = repository.getAll().first().filter {
-            it.dataOra > now && !it.reminderSent
+            it.dataOra > now && (!it.reminderSent || (it.earlyReminderEnabled && !it.earlyReminderSent))
         }
         future.forEach { appointment ->
             try {

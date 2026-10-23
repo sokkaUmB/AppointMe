@@ -14,6 +14,7 @@ class AlarmReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "AlarmReceiver"
         const val EXTRA_APPOINTMENT_ID = "appointment_id"
+        const val EXTRA_IS_EARLY_REMINDER = "is_early_reminder"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -22,17 +23,22 @@ class AlarmReceiver : BroadcastReceiver() {
             Log.e(TAG, "Appointment ID mancante nell'intent")
             return
         }
+        val isEarlyReminder = intent.getBooleanExtra(EXTRA_IS_EARLY_REMINDER, false)
 
-        Log.d(TAG, "⏰ Alarm svegliato per appointmentId: $appointmentId")
+        Log.d(TAG, "⏰ Alarm svegliato per appointmentId: $appointmentId (earlyReminder: $isEarlyReminder)")
 
         val pendingResult = goAsync()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         scope.launch {
             try {
-                val success = DirectSmsSender.sendReminder(context, appointmentId)
+                val success = if (isEarlyReminder) {
+                    DirectSmsSender.sendEarlyReminder(context, appointmentId)
+                } else {
+                    DirectSmsSender.sendReminder(context, appointmentId)
+                }
                 if (!success) {
-                    Log.w(TAG, "Invio diretto non riuscito per $appointmentId")
+                    Log.w(TAG, "Invio diretto non riuscito per $appointmentId (early=$isEarlyReminder)")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Eccezione durante l'invio diretto in AlarmReceiver", e)

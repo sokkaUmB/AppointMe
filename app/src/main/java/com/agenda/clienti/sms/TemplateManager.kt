@@ -22,10 +22,10 @@ class TemplateManager(private val context: Context) {
         private val TEMPLATE_4 = stringPreferencesKey("template_4")
         private val ACTIVE_TEMPLATE = intPreferencesKey("active_template")
 
-        // ✅ Nuovo template #1 con il formato richiesto
+        // ✅ Template di default (Template 2 predisposto per promemoria anticipato)
         private val DEFAULT_TEMPLATES = listOf(
             "Ciao {smsName}, ti ricordo l'appuntamento di domani, {day} {dayNumber} alle ore {time}. Ciao e grazie",
-            "Gentile {smsName}, le ricordiamo l'appuntamento del {day} {dayNumber} alle {time}",
+            "Gentile {smsName}, le ricordiamo in anticipo l'appuntamento del {day} {dayNumber} alle ore {time}. Grazie",
             "Ciao {smsName}, conferma appuntamento per {day} {dayNumber} alle {time}",
             "Ricordo: {smsName} - {day} {dayNumber} alle {time}"
         )
