@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.animation.core.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
@@ -57,13 +58,31 @@ fun CalendarScreen(
     val context = LocalContext.current
 
     val today = LocalDate.now()
-    var displayYear by remember { mutableStateOf(today.year) }
-    var displayMonth by remember { mutableStateOf(today.monthValue - 1) }
-    var showMonthPicker by remember { mutableStateOf(false) }
+    var displayYear by rememberSaveable { mutableStateOf(today.year) }
+    var displayMonth by rememberSaveable { mutableStateOf(today.monthValue - 1) }
+    var showMonthPicker by rememberSaveable { mutableStateOf(false) }
 
-    var selectedYear by remember { mutableStateOf(today.year) }
-    var selectedMonth by remember { mutableStateOf(today.monthValue - 1) }
-    var selectedDay by remember { mutableStateOf(today.dayOfMonth) }
+    var selectedYear by rememberSaveable { mutableStateOf(today.year) }
+    var selectedMonth by rememberSaveable { mutableStateOf(today.monthValue - 1) }
+    var selectedDay by rememberSaveable { mutableStateOf(today.dayOfMonth) }
+
+    val backStackEntry = navController.currentBackStackEntry
+    LaunchedEffect(backStackEntry) {
+        backStackEntry?.savedStateHandle?.getStateFlow<Long?>("selected_date_millis", null)?.collect { timestamp ->
+            if (timestamp != null && timestamp > 0) {
+                val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+                val y = cal.get(Calendar.YEAR)
+                val m = cal.get(Calendar.MONTH)
+                val d = cal.get(Calendar.DAY_OF_MONTH)
+                displayYear = y
+                displayMonth = m
+                selectedYear = y
+                selectedMonth = m
+                selectedDay = d
+                backStackEntry.savedStateHandle.remove<Long?>("selected_date_millis")
+            }
+        }
+    }
 
     var dragOffset by remember { mutableStateOf(0f) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -307,9 +326,9 @@ fun CalendarScreen(
         set(displayYear, displayMonth, 1)
     }
 
-    var showNextDay by remember { mutableStateOf(false) }
-    var showMonthAppointments by remember { mutableStateOf(false) }
-    var showNextMonthAppointments by remember { mutableStateOf(false) }
+    var showNextDay by rememberSaveable { mutableStateOf(false) }
+    var showMonthAppointments by rememberSaveable { mutableStateOf(false) }
+    var showNextMonthAppointments by rememberSaveable { mutableStateOf(false) }
 
     val firstOfMonth = LocalDate.of(displayYear, displayMonth + 1, 1)
     val daysInMonth = firstOfMonth.lengthOfMonth()

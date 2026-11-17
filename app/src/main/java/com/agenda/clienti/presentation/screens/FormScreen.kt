@@ -365,6 +365,7 @@ fun FormScreen(
             }
 
             appointmentViewModel.updateAppointment(updatedAppointment, base.dataOra, sendCancellationSms = false)
+            navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", updatedAppointment.dataOra)
             navController.navigateUp()
         } else {
             val earlyTime = if (earlyReminderEnabled) {
@@ -413,6 +414,7 @@ fun FormScreen(
                     )
                     appointmentViewModel.setPendingConfirm(newAppointment, message)
                 } else {
+                    navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", newAppointment.dataOra)
                     navController.navigateUp()
                 }
             }
@@ -1711,6 +1713,7 @@ fun FormScreen(
             isSending = isSendingConfirm,
             onDismiss = {
                 appointmentViewModel.clearPendingConfirm()
+                navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", appointment.dataOra)
                 navController.navigateUp()
             },
             onSend = {
@@ -1725,6 +1728,7 @@ fun FormScreen(
                         ).show()
                     }
                     appointmentViewModel.clearPendingConfirm()
+                    navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", appointment.dataOra)
                     navController.navigateUp()
                 }
             }
@@ -1742,11 +1746,13 @@ fun FormScreen(
             onConfirmWithSms = {
                 appointmentViewModel.updateAppointment(apptToUpdate, oldTime, sendCancellationSms = true)
                 showRescheduleConfirmDialog = false
+                navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", apptToUpdate.dataOra)
                 navController.navigateUp()
             },
             onConfirmWithoutSms = {
                 appointmentViewModel.updateAppointment(apptToUpdate, oldTime, sendCancellationSms = false)
                 showRescheduleConfirmDialog = false
+                navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", apptToUpdate.dataOra)
                 navController.navigateUp()
             },
             onDismiss = {
