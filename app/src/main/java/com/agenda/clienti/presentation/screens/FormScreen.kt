@@ -85,6 +85,7 @@ fun isItalianHoliday(day: Int, month: Int, year: Int): Boolean {
         Pair(4, 1),
         Pair(5, 2),
         Pair(7, 15),
+        Pair(9, 4),
         Pair(10, 1),
         Pair(11, 8),
         Pair(11, 25),
