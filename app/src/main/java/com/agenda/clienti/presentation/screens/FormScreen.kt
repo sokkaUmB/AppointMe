@@ -7,6 +7,7 @@ import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -145,6 +146,7 @@ fun FormScreen(
     var defaultReminderMinutesLoaded by remember { mutableStateOf(false) }
 
     val settingsPreferences = remember { SettingsPreferences(context) }
+    val nonWorkingDays by settingsPreferences.nonWorkingDays.collectAsState(initial = emptySet())
     var isFixedTimeMode by remember { mutableStateOf(false) }
     var fixedHour by remember { mutableStateOf(10) }
     var fixedMinute by remember { mutableStateOf(0) }
@@ -578,10 +580,21 @@ fun FormScreen(
         }
     }
 
+    val selectedDateIso = remember(selectedDate) {
+        SettingsPreferences.timestampToIsoDate(selectedDate)
+    }
+    val isSelectedDateNonWorking = selectedDateIso in nonWorkingDays
+    val isBlockedByNonWorkingDay = isSelectedDateNonWorking && (
+        !isEdit ||
+            editingAppointment == null ||
+            SettingsPreferences.timestampToIsoDate(editingAppointment.dataOra) != selectedDateIso
+        )
+
     val isFormValid = clientName.isNotBlank() &&
                       clientSmsName.isNotBlank() &&
                       clientPhone.isNotBlank() &&
-                      selectedDate > 0
+                      selectedDate > 0 &&
+                      !isBlockedByNonWorkingDay
 
     // ========== UI ==========
     Scaffold(
@@ -932,6 +945,38 @@ fun FormScreen(
                                     )
                                 }
                             )
+                        }
+                    }
+
+                    if (isSelectedDateNonWorking) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EventBusy,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isBlockedByNonWorkingDay) {
+                                        "Giorno non lavorativo: scegli un'altra data per salvare"
+                                    } else {
+                                        "Attenzione: questo giorno è impostato come non lavorativo"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
                         }
                     }
                 }
@@ -1462,7 +1507,8 @@ fun FormScreen(
             },
             initialYear = calendar.get(Calendar.YEAR),
             initialMonth = calendar.get(Calendar.MONTH),
-            initialDay = calendar.get(Calendar.DAY_OF_MONTH)
+            initialDay = calendar.get(Calendar.DAY_OF_MONTH),
+            nonWorkingDays = nonWorkingDays
         )
     }
 
@@ -1793,7 +1839,8 @@ fun DateOnlyPickerDialog(
     onDateSelected: (year: Int, month: Int, day: Int) -> Unit,
     initialYear: Int,
     initialMonth: Int,
-    initialDay: Int
+    initialDay: Int,
+    nonWorkingDays: Set<String> = emptySet()
 ) {
     var year by remember { mutableStateOf(initialYear) }
     var month by remember { mutableStateOf(initialMonth) }
@@ -1870,15 +1917,41 @@ fun DateOnlyPickerDialog(
                             if (d == null) {
                                 Box(modifier = Modifier.weight(1f))
                             } else {
-                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                val dateIso = SettingsPreferences.toIsoDate(year, month, d)
+                                val isNonWorking = dateIso in nonWorkingDays
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .then(
+                                            if (isNonWorking) {
+                                                Modifier.background(
+                                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     TextButton(
                                         onClick = { onDateSelected(year, month, d) },
+                                        enabled = !isNonWorking,
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.textButtonColors(
-                                            contentColor = getCalendarDayColor(d, month, year, day)
+                                            contentColor = getCalendarDayColor(d, month, year, day),
+                                            disabledContentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
                                         )
                                     ) {
-                                        Text(d.toString(), fontSize = 11.sp)
+                                        Text(
+                                            text = d.toString(),
+                                            fontSize = 11.sp,
+                                            textDecoration = if (isNonWorking) {
+                                                androidx.compose.ui.text.style.TextDecoration.LineThrough
+                                            } else {
+                                                null
+                                            }
+                                        )
                                     }
                                 }
                             }

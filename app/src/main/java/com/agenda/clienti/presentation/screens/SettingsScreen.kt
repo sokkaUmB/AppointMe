@@ -66,6 +66,9 @@ fun SettingsScreen(
     val templateManager = remember { TemplateManager(context) }
     val settingsPreferences = remember { SettingsPreferences(context) }
     val smsScheduler = remember { SmsScheduler(context) }
+    val appointments by viewModel.appointments.collectAsState()
+    val nonWorkingDays by settingsPreferences.nonWorkingDays.collectAsState(initial = emptySet())
+    var showNonWorkingDaysDialog by remember { mutableStateOf(false) }
     
     var templates by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var showTemplateDialog by remember { mutableStateOf(false) }
@@ -591,6 +594,64 @@ fun SettingsScreen(
                 }
             }
             
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+
+            // ========== GIORNI NON LAVORATIVI ==========
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showNonWorkingDaysDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.EventBusy,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Giorni non lavorativi",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (nonWorkingDays.isEmpty()) {
+                                        "Nessuna data bloccata"
+                                    } else {
+                                        "${nonWorkingDays.size} date impostate come non lavorative"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
@@ -1824,6 +1885,24 @@ item {
                 }
                 showConfirmTimePicker = false
             }
+        )
+    }
+
+    if (showNonWorkingDaysDialog) {
+        com.agenda.clienti.presentation.screens.calendar.NonWorkingDaysDialog(
+            nonWorkingDays = nonWorkingDays,
+            appointments = appointments,
+            onAddDates = { dates ->
+                scope.launch {
+                    settingsPreferences.addNonWorkingDays(dates)
+                }
+            },
+            onRemoveDate = { dateIso ->
+                scope.launch {
+                    settingsPreferences.setNonWorkingDay(dateIso, false)
+                }
+            },
+            onDismiss = { showNonWorkingDaysDialog = false }
         )
     }
 }
