@@ -7,6 +7,7 @@ import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -85,6 +86,7 @@ fun isItalianHoliday(day: Int, month: Int, year: Int): Boolean {
         Pair(4, 1),
         Pair(5, 2),
         Pair(7, 15),
+        Pair(9, 4),
         Pair(10, 1),
         Pair(11, 8),
         Pair(11, 25),
@@ -144,6 +146,7 @@ fun FormScreen(
     var defaultReminderMinutesLoaded by remember { mutableStateOf(false) }
 
     val settingsPreferences = remember { SettingsPreferences(context) }
+    val nonWorkingDays by settingsPreferences.nonWorkingDays.collectAsState(initial = emptySet())
     var isFixedTimeMode by remember { mutableStateOf(false) }
     var fixedHour by remember { mutableStateOf(10) }
     var fixedMinute by remember { mutableStateOf(0) }
@@ -153,6 +156,13 @@ fun FormScreen(
     var reminderModeOverride by remember { mutableStateOf<String?>(null) }
     var customFixedHour by remember { mutableStateOf(10) }
     var customFixedMinute by remember { mutableStateOf(0) }
+
+    // ========== PROMEMORIA ANTICIPATO (5 GIORNI PRIMA) ==========
+    var earlyReminderEnabled by remember { mutableStateOf(false) }
+    var earlyReminderDate by remember { mutableStateOf<Long?>(null) }
+    var isEarlyDateManuallySet by remember { mutableStateOf(false) }
+    var showEarlyDatePicker by remember { mutableStateOf(false) }
+    var showEarlyTimePicker by remember { mutableStateOf(false) }
 
     // ========== CARICA MODALITÀ REMINDER DALLE IMPOSTAZIONI ==========
     LaunchedEffect(Unit) {
@@ -185,7 +195,7 @@ fun FormScreen(
     var templateList by remember { mutableStateOf(emptyList<Pair<Int, String>>()) }
     var selectedTemplateId by remember { mutableStateOf(editingAppointment?.templateId ?: 1) }
     var selectedTemplateText by remember { mutableStateOf("") }
-    val defaultTemplateText = "Ciao {smsName}, ti ricordo l'appuntamento di domani {day} alle ore {time}"
+    val defaultTemplateText = "Ciao {smsName}, ti ricordo l'appuntamento di domani, {day} {dayNumber} {month} alle ore {time}. 😊"
     var showTemplateBottomSheet by remember { mutableStateOf(false) }
 
     // ========== DROPDOWN CLIENTI ==========
@@ -199,6 +209,9 @@ fun FormScreen(
     var pendingTimeSelection by remember { mutableStateOf<Long?>(null) }
     var isTimeManuallySet by remember { mutableStateOf(false) }
     var showDuplicateClientDialog by remember { mutableStateOf(false) }
+    var showRescheduleConfirmDialog by remember { mutableStateOf(false) }
+    var pendingRescheduleAppointment by remember { mutableStateOf<Appointment?>(null) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
     // ========== SMS DI CONFERMA CON LINK CALENDARIO ==========
     val pendingConfirmAppointment by appointmentViewModel.pendingConfirmAppointment.collectAsState()
@@ -250,6 +263,9 @@ fun FormScreen(
             reminderModeOverride = appointment.reminderModeOverride
             customFixedHour = appointment.customFixedHour ?: fixedHour
             customFixedMinute = appointment.customFixedMinute ?: fixedMinute
+            earlyReminderEnabled = appointment.earlyReminderEnabled
+            earlyReminderDate = appointment.earlyReminderDate ?: appointment.computeDefaultEarlyReminderTime()
+            isEarlyDateManuallySet = appointment.earlyReminderDate != null
 
             val savedTemplateId = appointment.templateId
             selectedTemplateId = savedTemplateId
@@ -316,6 +332,16 @@ fun FormScreen(
                 Toast.makeText(context, "Dati non ancora caricati, riprova", Toast.LENGTH_SHORT).show()
                 return
             }
+            val dateChanged = base.dataOra != selectedDate
+            val targetEarlyDate = if (earlyReminderEnabled) {
+                earlyReminderDate ?: Appointment(
+                    title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = selectedDate
+                ).computeDefaultEarlyReminderTime()
+            } else null
+            val earlyDateChanged = base.earlyReminderDate != targetEarlyDate
+            val earlyEnabledChanged = base.earlyReminderEnabled != earlyReminderEnabled
+            val shouldResetEarlyReminder = (dateChanged || earlyDateChanged || earlyEnabledChanged) && earlyReminderEnabled
+
             val updatedAppointment = base.copy(
                 clientName = clientName,
                 clientSmsName = clientSmsName,
@@ -327,11 +353,30 @@ fun FormScreen(
                 lastModified = System.currentTimeMillis(),
                 reminderModeOverride = reminderModeOverride,
                 customFixedHour = if (reminderModeOverride == "fixed") customFixedHour else null,
-                customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
+                customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null,
+                earlyReminderEnabled = earlyReminderEnabled,
+                earlyReminderDate = targetEarlyDate,
+                earlyReminderSent = if (shouldResetEarlyReminder) false else base.earlyReminderSent,
+                earlyReminderSentAt = if (shouldResetEarlyReminder) null else base.earlyReminderSentAt
             )
-            appointmentViewModel.updateAppointment(updatedAppointment, base.dataOra)
+
+            val canSendRescheduleSms = dateChanged && base.isValidPhone() && base.dataOra > System.currentTimeMillis()
+            if (canSendRescheduleSms) {
+                pendingRescheduleAppointment = updatedAppointment
+                showRescheduleConfirmDialog = true
+                return
+            }
+
+            appointmentViewModel.updateAppointment(updatedAppointment, base.dataOra, sendCancellationSms = false)
+            navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", updatedAppointment.dataOra)
             navController.navigateUp()
         } else {
+            val earlyTime = if (earlyReminderEnabled) {
+                earlyReminderDate ?: Appointment(
+                    title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = selectedDate
+                ).computeDefaultEarlyReminderTime()
+            } else null
+
             val newAppointment = Appointment(
                 title = "Appuntamento con $clientName",
                 clientName = clientName,
@@ -343,7 +388,9 @@ fun FormScreen(
                 templateId = selectedTemplateId,
                 reminderModeOverride = reminderModeOverride,
                 customFixedHour = if (reminderModeOverride == "fixed") customFixedHour else null,
-                customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null
+                customFixedMinute = if (reminderModeOverride == "fixed") customFixedMinute else null,
+                earlyReminderEnabled = earlyReminderEnabled,
+                earlyReminderDate = earlyTime
             )
             appointmentViewModel.addAppointment(newAppointment)
 
@@ -370,6 +417,7 @@ fun FormScreen(
                     )
                     appointmentViewModel.setPendingConfirm(newAppointment, message)
                 } else {
+                    navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", newAppointment.dataOra)
                     navController.navigateUp()
                 }
             }
@@ -532,10 +580,21 @@ fun FormScreen(
         }
     }
 
+    val selectedDateIso = remember(selectedDate) {
+        SettingsPreferences.timestampToIsoDate(selectedDate)
+    }
+    val isSelectedDateNonWorking = selectedDateIso in nonWorkingDays
+    val isBlockedByNonWorkingDay = isSelectedDateNonWorking && (
+        !isEdit ||
+            editingAppointment == null ||
+            SettingsPreferences.timestampToIsoDate(editingAppointment.dataOra) != selectedDateIso
+        )
+
     val isFormValid = clientName.isNotBlank() &&
                       clientSmsName.isNotBlank() &&
                       clientPhone.isNotBlank() &&
-                      selectedDate > 0
+                      selectedDate > 0 &&
+                      !isBlockedByNonWorkingDay
 
     // ========== UI ==========
     Scaffold(
@@ -569,8 +628,7 @@ fun FormScreen(
                     if (isEdit && editingAppointment != null) {
                         IconButton(
                             onClick = {
-                                appointmentViewModel.deleteAppointment(appointmentId)
-                                navController.navigateUp()
+                                showDeleteConfirmDialog = true
                             }
                         ) {
                             Icon(
@@ -889,6 +947,38 @@ fun FormScreen(
                             )
                         }
                     }
+
+                    if (isSelectedDateNonWorking) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EventBusy,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isBlockedByNonWorkingDay) {
+                                        "Giorno non lavorativo: scegli un'altra data per salvare"
+                                    } else {
+                                        "Attenzione: questo giorno è impostato come non lavorativo"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1043,6 +1133,167 @@ fun FormScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // ========== PROMEMORIA ANTICIPATO (SECONDO SMS) ==========
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Promemoria anticipato",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Invia un secondo SMS di remind qualche giorno prima",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = earlyReminderEnabled,
+                            onCheckedChange = { enabled ->
+                                earlyReminderEnabled = enabled
+                                if (enabled && earlyReminderDate == null) {
+                                    val dummy = Appointment(
+                                        title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = selectedDate
+                                    )
+                                    earlyReminderDate = dummy.computeDefaultEarlyReminderTime()
+                                }
+                            }
+                        )
+                    }
+
+                    if (earlyReminderEnabled) {
+                        HorizontalDivider()
+
+                        val currentEarlyDate = earlyReminderDate ?: run {
+                            val dummy = Appointment(
+                                title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = selectedDate
+                            )
+                            val t = dummy.computeDefaultEarlyReminderTime()
+                            earlyReminderDate = t
+                            t
+                        }
+                        val earlyDateStr = SimpleDateFormat("EEEE dd MMMM yyyy", Locale.ITALIAN).format(Date(currentEarlyDate))
+                            .replaceFirstChar { it.titlecase(Locale.ITALIAN) }
+                        val earlyTimeStr = SimpleDateFormat("HH:mm", Locale.ITALIAN).format(Date(currentEarlyDate))
+
+                        Text(
+                            text = "Data e ora programmata:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showEarlyDatePicker = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(earlyDateStr, maxLines = 1, fontSize = 12.sp)
+                            }
+
+                            OutlinedButton(
+                                onClick = { showEarlyTimePicker = true },
+                                modifier = Modifier.width(110.dp)
+                            ) {
+                                Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(earlyTimeStr, fontSize = 12.sp)
+                            }
+                        }
+
+                        val now = System.currentTimeMillis()
+                        if (currentEarlyDate <= now) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Attenzione: la data/ora impostata è già passata! Il promemoria anticipato non verrà inviato se non la sposti nel futuro.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        } else if (currentEarlyDate >= selectedDate) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Attenzione: il promemoria anticipato è impostato dopo l'orario dell'appuntamento!",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "ℹ️ Verrà inviato con il Template #2 dedicato ai promemoria anticipati.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -1218,13 +1469,46 @@ fun FormScreen(
             onDismissRequest = { showDatePicker = false },
             onDateSelected = { year, month, day ->
                 calendar.set(year, month, day)
-                selectedDate = calendar.timeInMillis
+                val newDate = calendar.timeInMillis
+                selectedDate = newDate
                 isTimeManuallySet = false // Reset quando si cambia data
+
+                // Aggiorna proporzionalmente il promemoria anticipato sulla nuova data
+                // solo se non impostato manualmente o se la data manuale supera la nuova data appuntamento
+                if (earlyReminderEnabled) {
+                    val prevEarly = earlyReminderDate
+                    val earlyHour = if (prevEarly != null) {
+                        Calendar.getInstance().apply { timeInMillis = prevEarly }.get(Calendar.HOUR_OF_DAY)
+                    } else 10
+                    val earlyMinute = if (prevEarly != null) {
+                        Calendar.getInstance().apply { timeInMillis = prevEarly }.get(Calendar.MINUTE)
+                    } else 0
+
+                    if (!isEarlyDateManuallySet || (prevEarly != null && prevEarly >= newDate)) {
+                        val dummy = Appointment(
+                            title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = newDate
+                        )
+                        val defaultEarly = dummy.computeDefaultEarlyReminderTime()
+                        val newEarlyCal = Calendar.getInstance().apply {
+                            timeInMillis = defaultEarly
+                            set(Calendar.HOUR_OF_DAY, earlyHour)
+                            set(Calendar.MINUTE, earlyMinute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        earlyReminderDate = newEarlyCal.timeInMillis
+                        if (prevEarly != null && prevEarly >= newDate) {
+                            isEarlyDateManuallySet = false
+                        }
+                    }
+                }
+
                 showDatePicker = false
             },
             initialYear = calendar.get(Calendar.YEAR),
             initialMonth = calendar.get(Calendar.MONTH),
-            initialDay = calendar.get(Calendar.DAY_OF_MONTH)
+            initialDay = calendar.get(Calendar.DAY_OF_MONTH),
+            nonWorkingDays = nonWorkingDays
         )
     }
 
@@ -1304,6 +1588,84 @@ fun FormScreen(
         )
     }
 
+    // ========== EARLY DATE PICKER ==========
+    if (showEarlyDatePicker) {
+        val currentEarly = earlyReminderDate ?: Appointment(
+            title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = selectedDate
+        ).computeDefaultEarlyReminderTime()
+        val earlyCal = Calendar.getInstance().apply { timeInMillis = currentEarly }
+
+        DateOnlyPickerDialog(
+            onDismissRequest = { showEarlyDatePicker = false },
+            onDateSelected = { year, month, day ->
+                earlyCal.set(Calendar.YEAR, year)
+                earlyCal.set(Calendar.MONTH, month)
+                earlyCal.set(Calendar.DAY_OF_MONTH, day)
+                earlyReminderDate = earlyCal.timeInMillis
+                isEarlyDateManuallySet = true
+                showEarlyDatePicker = false
+            },
+            initialYear = earlyCal.get(Calendar.YEAR),
+            initialMonth = earlyCal.get(Calendar.MONTH),
+            initialDay = earlyCal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    // ========== EARLY TIME PICKER ==========
+    if (showEarlyTimePicker) {
+        val currentEarly = earlyReminderDate ?: Appointment(
+            title = "", clientName = "", clientSmsName = "", clientPhone = "", dataOra = selectedDate
+        ).computeDefaultEarlyReminderTime()
+        val earlyCal = Calendar.getInstance().apply { timeInMillis = currentEarly }
+        val earlyTimePickerState = rememberTimePickerState(
+            initialHour = earlyCal.get(Calendar.HOUR_OF_DAY),
+            initialMinute = earlyCal.get(Calendar.MINUTE),
+            is24Hour = true
+        )
+
+        AlertDialog(
+            onDismissRequest = { showEarlyTimePicker = false },
+            title = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Orario promemoria anticipato")
+                    Text(
+                        text = String.format("%02d:%02d", earlyTimePickerState.hour, earlyTimePickerState.minute),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = earlyTimePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        earlyCal.set(Calendar.HOUR_OF_DAY, earlyTimePickerState.hour)
+                        earlyCal.set(Calendar.MINUTE, earlyTimePickerState.minute)
+                        earlyCal.set(Calendar.SECOND, 0)
+                        earlyCal.set(Calendar.MILLISECOND, 0)
+                        earlyReminderDate = earlyCal.timeInMillis
+                        showEarlyTimePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEarlyTimePicker = false }) {
+                    Text("Annulla")
+                }
+            }
+        )
+    }
+
     // ========== TIME PICKER PER ORARIO FISSO SUL GIORNO PRIMA ==========
     if (showTimePickerDialog) {
         val isCustom = reminderModeOverride == "fixed"
@@ -1353,73 +1715,37 @@ fun FormScreen(
 
     // ========== DIALOG CONFLITTO ORARIO ==========
     if (showConflictDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        com.agenda.clienti.presentation.screens.form.dialogs.TimeConflictDialog(
+            onDismiss = {
                 showConflictDialog = false
                 pendingTimeSelection = null
-                isTimeManuallySet = true // Forza il ricalcolo del suggerimento
+                isTimeManuallySet = true
             },
-            title = { Text("⚠️ Conflitto orario") },
-            text = {
-                Text("Esiste già un appuntamento a quest'ora. Vuoi comunque inserirlo?")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingTimeSelection?.let { newTime ->
-                            selectedDate = newTime
-                            pendingTimeSelection = null
-                            showConflictDialog = false
-                            isTimeManuallySet = true // Mantiene l'ora manuale
-                        }
-                    }
-                ) {
-                    Text("Sì, inserisci")
+            onConfirm = {
+                pendingTimeSelection?.let { newTime ->
+                    selectedDate = newTime
+                    pendingTimeSelection = null
+                    showConflictDialog = false
+                    isTimeManuallySet = true
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showConflictDialog = false
-                        pendingTimeSelection = null
-                        isTimeManuallySet = true // Mantiene l'ora manuale
-                        showTimePicker = true
-                    }
-                ) {
-                    Text("No, modifica ora")
-                }
+            onChangeTime = {
+                showConflictDialog = false
+                pendingTimeSelection = null
+                isTimeManuallySet = true
+                showTimePicker = true
             }
         )
     }
 
     // ========== DIALOG CLIENTE DUPLICATO ==========
     if (showDuplicateClientDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        com.agenda.clienti.presentation.screens.form.dialogs.DuplicateClientDialog(
+            clientName = clientName,
+            onDismiss = { showDuplicateClientDialog = false },
+            onConfirm = {
                 showDuplicateClientDialog = false
-            },
-            title = { Text("⚠️ Cliente già presente") },
-            text = {
-                Text("Il cliente $clientName ha già un appuntamento in questa data. Vuoi comunque inserirlo?")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDuplicateClientDialog = false
-                        salvaAppuntamento()
-                    }
-                ) {
-                    Text("Sì, inserisci")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showDuplicateClientDialog = false
-                    }
-                ) {
-                    Text("No, annulla")
-                }
+                salvaAppuntamento()
             }
         )
     }
@@ -1427,69 +1753,81 @@ fun FormScreen(
     // ========== DIALOG SMS DI CONFERMA ==========
     if (pendingConfirmAppointment != null) {
         val appointment = pendingConfirmAppointment!!
-        var isSending by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { if (!isSending) {
+        var isSendingConfirm by remember { mutableStateOf(false) }
+        com.agenda.clienti.presentation.screens.form.dialogs.ImmediateConfirmSmsDialog(
+            appointment = appointment,
+            message = pendingConfirmMessage,
+            isSending = isSendingConfirm,
+            onDismiss = {
                 appointmentViewModel.clearPendingConfirm()
+                navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", appointment.dataOra)
                 navController.navigateUp()
-            } },
-            title = { Text("📨 Invia SMS di conferma?") },
-            text = {
-                Column {
-                    Text("Invia subito questo messaggio a ${appointment.clientName} (${appointment.clientPhone})?")
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = pendingConfirmMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(8.dp)
-                        )
-                    }
-                    if (isSending) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "Invio in corso…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !isSending,
-                    onClick = {
-                        isSending = true
-                        scope.launch {
-                            val result = confirmationSmsSender.send(appointment, pendingConfirmMessage)
-                            if (result is ConfirmationSmsSender.SendResult.Error) {
-                                Toast.makeText(
-                                    context,
-                                    "SMS non inviato: ${result.reason}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                            appointmentViewModel.clearPendingConfirm()
-                            navController.navigateUp()
-                        }
+            onSend = {
+                isSendingConfirm = true
+                scope.launch {
+                    val result = confirmationSmsSender.send(appointment, pendingConfirmMessage)
+                    if (result is ConfirmationSmsSender.SendResult.Error) {
+                        Toast.makeText(
+                            context,
+                            "SMS non inviato: ${result.reason}",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
-                ) {
-                    Text("Invia")
+                    appointmentViewModel.clearPendingConfirm()
+                    navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", appointment.dataOra)
+                    navController.navigateUp()
                 }
+            }
+        )
+    }
+
+    // ========== DIALOG SPOSTAMENTO APPUNTAMENTO ==========
+    if (showRescheduleConfirmDialog && pendingRescheduleAppointment != null && editingAppointment != null) {
+        val apptToUpdate = pendingRescheduleAppointment!!
+        val oldTime = editingAppointment.dataOra
+        com.agenda.clienti.presentation.screens.form.dialogs.RescheduleAppointmentDialog(
+            oldDataOra = oldTime,
+            newDataOra = apptToUpdate.dataOra,
+            clientName = apptToUpdate.clientName,
+            onConfirmWithSms = {
+                appointmentViewModel.updateAppointment(apptToUpdate, oldTime, sendCancellationSms = true)
+                showRescheduleConfirmDialog = false
+                navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", apptToUpdate.dataOra)
+                navController.navigateUp()
             },
-            dismissButton = {
-                TextButton(
-                    enabled = !isSending,
-                    onClick = {
-                        appointmentViewModel.clearPendingConfirm()
-                        navController.navigateUp()
-                    }
-                ) {
-                    Text("Non inviare")
-                }
+            onConfirmWithoutSms = {
+                appointmentViewModel.updateAppointment(apptToUpdate, oldTime, sendCancellationSms = false)
+                showRescheduleConfirmDialog = false
+                navController.previousBackStackEntry?.savedStateHandle?.set("selected_date_millis", apptToUpdate.dataOra)
+                navController.navigateUp()
+            },
+            onDismiss = {
+                showRescheduleConfirmDialog = false
+            }
+        )
+    }
+
+    // ========== DIALOG ELIMINAZIONE APPUNTAMENTO ==========
+    if (showDeleteConfirmDialog && editingAppointment != null) {
+        val apptToDelete = editingAppointment
+        com.agenda.clienti.presentation.screens.form.dialogs.DeleteAppointmentDialog(
+            clientName = apptToDelete.clientName,
+            dataOra = apptToDelete.dataOra,
+            isFuture = apptToDelete.dataOra > System.currentTimeMillis(),
+            hasPhone = apptToDelete.isValidPhone(),
+            onConfirmWithSms = {
+                showDeleteConfirmDialog = false
+                appointmentViewModel.deleteAppointment(apptToDelete.id, sendCancellationSms = true)
+                navController.navigateUp()
+            },
+            onConfirmWithoutSms = {
+                showDeleteConfirmDialog = false
+                appointmentViewModel.deleteAppointment(apptToDelete.id, sendCancellationSms = false)
+                navController.navigateUp()
+            },
+            onDismiss = {
+                showDeleteConfirmDialog = false
             }
         )
     }
@@ -1501,7 +1839,8 @@ fun DateOnlyPickerDialog(
     onDateSelected: (year: Int, month: Int, day: Int) -> Unit,
     initialYear: Int,
     initialMonth: Int,
-    initialDay: Int
+    initialDay: Int,
+    nonWorkingDays: Set<String> = emptySet()
 ) {
     var year by remember { mutableStateOf(initialYear) }
     var month by remember { mutableStateOf(initialMonth) }
@@ -1578,15 +1917,41 @@ fun DateOnlyPickerDialog(
                             if (d == null) {
                                 Box(modifier = Modifier.weight(1f))
                             } else {
-                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                val dateIso = SettingsPreferences.toIsoDate(year, month, d)
+                                val isNonWorking = dateIso in nonWorkingDays
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .then(
+                                            if (isNonWorking) {
+                                                Modifier.background(
+                                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     TextButton(
                                         onClick = { onDateSelected(year, month, d) },
+                                        enabled = !isNonWorking,
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = ButtonDefaults.textButtonColors(
-                                            contentColor = getCalendarDayColor(d, month, year, day)
+                                            contentColor = getCalendarDayColor(d, month, year, day),
+                                            disabledContentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
                                         )
                                     ) {
-                                        Text(d.toString(), fontSize = 11.sp)
+                                        Text(
+                                            text = d.toString(),
+                                            fontSize = 11.sp,
+                                            textDecoration = if (isNonWorking) {
+                                                androidx.compose.ui.text.style.TextDecoration.LineThrough
+                                            } else {
+                                                null
+                                            }
+                                        )
                                     }
                                 }
                             }

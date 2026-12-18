@@ -11,7 +11,7 @@ import com.agenda.clienti.data.model.ClientEntity
 
 @Database(
     entities = [AppointmentEntity::class, ClientEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppointmentDatabase : RoomDatabase() {
@@ -53,6 +53,15 @@ abstract class AppointmentDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE appointments ADD COLUMN earlyReminderEnabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE appointments ADD COLUMN earlyReminderDate INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE appointments ADD COLUMN earlyReminderSent INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE appointments ADD COLUMN earlyReminderSentAt INTEGER DEFAULT NULL")
+            }
+        }
+
         fun getInstance(context: Context): AppointmentDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -61,7 +70,7 @@ abstract class AppointmentDatabase : RoomDatabase() {
                     "appointment_database"
                 )
                     // Preserva i dati reali degli utenti su v4+
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     // Rete di sicurezza solo per schemi anteriori alla v4 (storia non ricostruibile)
                     .fallbackToDestructiveMigration()
                     .build()

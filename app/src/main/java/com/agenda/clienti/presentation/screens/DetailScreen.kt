@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
@@ -44,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.Composable
@@ -90,6 +92,13 @@ fun DetailScreen(
     val fixedMinute by settingsPreferences.fixedMinute.collectAsState(initial = 0)
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showSingleSmsConfirm by remember { mutableStateOf(false) }
+    var isSendingReminder by remember { mutableStateOf(false) }
+    var smsPreviewText by remember { mutableStateOf("") }
+
+    var showEarlySmsConfirm by remember { mutableStateOf(false) }
+    var isSendingEarlyReminder by remember { mutableStateOf(false) }
+    var earlySmsPreviewText by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -308,6 +317,144 @@ fun DetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+
+                        Button(
+                            enabled = !isSendingReminder && appointment.isValidPhone(),
+                            onClick = {
+                                scope.launch {
+                                    val templateManager = com.agenda.clienti.sms.TemplateManager(context)
+                                    val template = templateManager.getTemplateById(appointment.templateId)
+                                    smsPreviewText = templateManager.substituteVariables(template, appointment)
+                                    showSingleSmsConfirm = true
+                                }
+                            }
+                        ) {
+                            Text(
+                                if (appointment.reminderSent) "Reinvia promemoria adesso"
+                                else "Invia promemoria adesso"
+                            )
+                        }
+                    }
+                }
+
+                // ===== PROMEMORIA ANTICIPATO (SECONDO SMS) CARD =====
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Promemoria Anticipato",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = appointment.earlyReminderEnabled,
+                                onCheckedChange = { enabled ->
+                                    val updated = appointment.copy(
+                                        earlyReminderEnabled = enabled,
+                                        earlyReminderDate = if (enabled && appointment.earlyReminderDate == null) {
+                                            appointment.computeDefaultEarlyReminderTime()
+                                        } else appointment.earlyReminderDate,
+                                        earlyReminderSent = if (enabled && !appointment.earlyReminderEnabled) false else appointment.earlyReminderSent,
+                                        earlyReminderSentAt = if (enabled && !appointment.earlyReminderEnabled) null else appointment.earlyReminderSentAt
+                                    )
+                                    viewModel.updateAppointment(updated, appointment.dataOra)
+                                }
+                            )
+                        }
+
+                        if (appointment.earlyReminderEnabled) {
+                            val scheduledTime = appointment.earlyReminderDate ?: appointment.computeDefaultEarlyReminderTime()
+                            val scheduledDateStr = java.text.SimpleDateFormat("EEEE dd MMMM yyyy 'alle' HH:mm", java.util.Locale.ITALIAN)
+                                .format(java.util.Date(scheduledTime))
+                                .replaceFirstChar { it.titlecase(java.util.Locale.ITALIAN) }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (appointment.earlyReminderSent) {
+                                    AssistChip(
+                                        onClick = {},
+                                        label = { Text("Inviato") },
+                                        colors = AssistChipDefaults.assistChipColors(
+                                            containerColor = Color(0xFF4CAF50),
+                                            labelColor = Color.White
+                                        ),
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                } else {
+                                    AssistChip(
+                                        onClick = {},
+                                        label = { Text("In attesa") },
+                                        colors = AssistChipDefaults.assistChipColors(
+                                            containerColor = Color(0xFFFF9800),
+                                            labelColor = Color.White
+                                        ),
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                }
+
+                                Text(
+                                    text = if (appointment.earlyReminderSent && appointment.earlyReminderSentAt != null) {
+                                        val time = java.text.SimpleDateFormat("dd/MM 'alle' HH:mm", java.util.Locale.ITALIAN).format(java.util.Date(appointment.earlyReminderSentAt))
+                                        "Inviato il $time"
+                                    } else {
+                                        "Previsto: $scheduledDateStr"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Button(
+                                enabled = !isSendingEarlyReminder && appointment.isValidPhone(),
+                                onClick = {
+                                    scope.launch {
+                                        val templateManager = com.agenda.clienti.sms.TemplateManager(context)
+                                        val template = templateManager.getTemplateById(2)
+                                        earlySmsPreviewText = templateManager.substituteVariables(template, appointment)
+                                        showEarlySmsConfirm = true
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    if (appointment.earlyReminderSent) "Reinvia anticipo adesso"
+                                    else "Invia anticipo adesso"
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "Non attivo per questo appuntamento. Attivalo per inviare un secondo SMS con Template #2 qualche giorno prima.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
@@ -401,49 +548,191 @@ fun DetailScreen(
     }
 
     // Dialog di conferma eliminazione appuntamento
-    if (showDeleteConfirm) {
+    if (showDeleteConfirm && appointment != null) {
+        com.agenda.clienti.presentation.screens.form.dialogs.DeleteAppointmentDialog(
+            clientName = appointment.clientName,
+            dataOra = appointment.dataOra,
+            isFuture = appointment.dataOra > System.currentTimeMillis(),
+            hasPhone = appointment.isValidPhone(),
+            onConfirmWithSms = {
+                viewModel.deleteAppointment(appointmentId, sendCancellationSms = true)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato e SMS inviato")
+                }
+                showDeleteConfirm = false
+                navController.navigateUp()
+            },
+            onConfirmWithoutSms = {
+                viewModel.deleteAppointment(appointmentId, sendCancellationSms = false)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato")
+                }
+                showDeleteConfirm = false
+                navController.navigateUp()
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
+    }
+
+    // Dialog di conferma invio singolo SMS promemoria
+    if (showSingleSmsConfirm && appointment != null) {
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = {
+                if (!isSendingReminder) showSingleSmsConfirm = false
+            },
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Delete,
+                    imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
+                    tint = MaterialTheme.colorScheme.primary
                 )
             },
             title = {
                 Text(
-                    text = "Elimina appuntamento",
+                    text = if (appointment.reminderSent) "Reinvia promemoria SMS" else "Invia promemoria SMS",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold
                 )
             },
             text = {
-                Text(
-                    text = "Sei sicuro di voler eliminare questo appuntamento? Questa azione non può essere annullata.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Destinatario: ${appointment.clientName} (${appointment.clientPhone})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = "Anteprima testo:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Text(
+                            text = smsPreviewText,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Button(
+                    enabled = !isSendingReminder,
                     onClick = {
-                        viewModel.deleteAppointment(appointmentId)
+                        isSendingReminder = true
                         scope.launch {
-                            snackbarHostState.showSnackbar("Appuntamento eliminato")
+                            val success = com.agenda.clienti.sms.DirectSmsSender.sendReminder(
+                                context = context,
+                                appointmentId = appointment.id,
+                                forceSend = true
+                            )
+                            isSendingReminder = false
+                            showSingleSmsConfirm = false
+                            snackbarHostState.showSnackbar(
+                                if (success) "Promemoria SMS inviato con successo a ${appointment.clientName}"
+                                else "Errore durante l'invio dell'SMS"
+                            )
                         }
-                        showDeleteConfirm = false
-                        navController.navigateUp()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    )
+                    }
                 ) {
-                    Text("Elimina")
+                    Text("Conferma e Invia")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Annulla")
+                if (!isSendingReminder) {
+                    TextButton(onClick = { showSingleSmsConfirm = false }) {
+                        Text("Annulla")
+                    }
+                }
+            }
+        )
+    }
+
+    // Dialog di conferma invio singolo SMS promemoria anticipato
+    if (showEarlySmsConfirm && appointment != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSendingEarlyReminder) showEarlySmsConfirm = false
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = if (appointment.earlyReminderSent) "Reinvia SMS anticipato" else "Invia SMS anticipato",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Destinatario: ${appointment.clientName} (${appointment.clientPhone})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = "Anteprima testo (Template #2):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Text(
+                            text = earlySmsPreviewText,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSendingEarlyReminder,
+                    onClick = {
+                        isSendingEarlyReminder = true
+                        scope.launch {
+                            val success = com.agenda.clienti.sms.DirectSmsSender.sendEarlyReminder(
+                                context = context,
+                                appointmentId = appointment.id,
+                                forceSend = true
+                            )
+                            isSendingEarlyReminder = false
+                            showEarlySmsConfirm = false
+                            snackbarHostState.showSnackbar(
+                                if (success) "Promemoria anticipato inviato con successo a ${appointment.clientName}"
+                                else "Errore durante l'invio dell'SMS anticipato"
+                            )
+                        }
+                    }
+                ) {
+                    Text("Conferma e Invia")
+                }
+            },
+            dismissButton = {
+                if (!isSendingEarlyReminder) {
+                    TextButton(onClick = { showEarlySmsConfirm = false }) {
+                        Text("Annulla")
+                    }
                 }
             }
         )

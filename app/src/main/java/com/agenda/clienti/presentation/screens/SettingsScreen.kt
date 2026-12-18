@@ -66,6 +66,9 @@ fun SettingsScreen(
     val templateManager = remember { TemplateManager(context) }
     val settingsPreferences = remember { SettingsPreferences(context) }
     val smsScheduler = remember { SmsScheduler(context) }
+    val appointments by viewModel.appointments.collectAsState()
+    val nonWorkingDays by settingsPreferences.nonWorkingDays.collectAsState(initial = emptySet())
+    var showNonWorkingDaysDialog by remember { mutableStateOf(false) }
     
     var templates by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var showTemplateDialog by remember { mutableStateOf(false) }
@@ -591,6 +594,64 @@ fun SettingsScreen(
                 }
             }
             
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+
+            // ========== GIORNI NON LAVORATIVI ==========
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showNonWorkingDaysDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.EventBusy,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Giorni non lavorativi",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (nonWorkingDays.isEmpty()) {
+                                        "Nessuna data bloccata"
+                                    } else {
+                                        "${nonWorkingDays.size} date impostate come non lavorative"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
@@ -1683,56 +1744,18 @@ item {
 
     // ========== DIALOG MODIFICA TEMPLATE ==========
     if (showTemplateDialog) {
-        var tempText by remember { mutableStateOf(editedTemplateText) }
-        
-        AlertDialog(
-            onDismissRequest = { showTemplateDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Modifica template",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = tempText,
-                        onValueChange = { tempText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3,
-                        maxLines = 5,
-                        label = { Text("Testo template") }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            try {
-                                templateManager.updateTemplate(selectedTemplateIndex, tempText)
-                                templates = templateManager.getTemplates().first()
-                                showTemplateDialog = false
-                            } catch (e: Exception) {
-                                // Silenzioso
-                            }
-                        }
+        com.agenda.clienti.presentation.screens.settings.dialogs.EditTemplateDialog(
+            initialText = editedTemplateText,
+            onDismiss = { showTemplateDialog = false },
+            onSave = { newText ->
+                scope.launch {
+                    try {
+                        templateManager.updateTemplate(selectedTemplateIndex, newText)
+                        templates = templateManager.getTemplates().first()
+                        showTemplateDialog = false
+                    } catch (e: Exception) {
+                        // Silenzioso
                     }
-                ) {
-                    Text("Salva")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTemplateDialog = false }) {
-                    Text("Annulla")
                 }
             }
         )
@@ -1740,100 +1763,43 @@ item {
 
     // ========== DIALOG CONFERMA RIPRISTINO BACKUP ==========
     if (showRestoreConfirmDialog && backupToRestore != null) {
-        AlertDialog(
-            onDismissRequest = { 
-                if (!isRestoring) {
-                    showRestoreConfirmDialog = false
-                    backupToRestore = null
-                    restoreBackupDateTime = null
-                }
+        com.agenda.clienti.presentation.screens.settings.dialogs.RestoreBackupDialog(
+            backupDateTime = restoreBackupDateTime,
+            isRestoring = isRestoring,
+            onDismiss = {
+                showRestoreConfirmDialog = false
+                backupToRestore = null
+                restoreBackupDateTime = null
             },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Restore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Conferma ripristino backup",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Sei sicuro di voler ripristinare il backup del $restoreBackupDateTime?",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Questa operazione sovrascriverà tutti gli appuntamenti e i clienti esistenti.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    if (isRestoring) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            try {
-                                isRestoring = true
-                                val result = backupManager.importData(backupToRestore!!)
-                                if (result.isSuccess) {
-                                    val importedAppointments = result.getOrNull() ?: emptyList()
-                                    importedAppointments.forEach { appointment ->
-                                        if (!appointment.reminderSent) {
-                                            try {
-                                                smsScheduler.scheduleReminder(appointment)
-                                            } catch (e: Exception) {
-                                                android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
-                                            }
-                                        }
+            onConfirm = {
+                scope.launch {
+                    try {
+                        isRestoring = true
+                        val result = backupManager.importData(backupToRestore!!)
+                        if (result.isSuccess) {
+                            val importedAppointments = result.getOrNull() ?: emptyList()
+                            importedAppointments.forEach { appointment ->
+                                if (!appointment.reminderSent) {
+                                    try {
+                                        smsScheduler.scheduleReminder(appointment)
+                                    } catch (e: Exception) {
+                                        android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
                                     }
-                                    backupStatus = "✅ Backup ripristinato: ${backupToRestore!!.name}"
-                                    backupFiles = backupManager.getBackupFiles()
-                                } else {
-                                    backupStatus = "❌ Errore: ${result.exceptionOrNull()?.message}"
                                 }
-                            } catch (e: Exception) {
-                                backupStatus = "❌ Errore: ${e.message}"
-                            } finally {
-                                isRestoring = false
-                                showRestoreConfirmDialog = false
-                                backupToRestore = null
-                                restoreBackupDateTime = null
                             }
+                            backupStatus = "✅ Backup ripristinato: ${backupToRestore!!.name}"
+                            backupFiles = backupManager.getBackupFiles()
+                        } else {
+                            backupStatus = "❌ Errore: ${result.exceptionOrNull()?.message}"
                         }
-                    },
-                    enabled = !isRestoring
-                ) {
-                    if (isRestoring) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Ripristina")
+                    } catch (e: Exception) {
+                        backupStatus = "❌ Errore: ${e.message}"
+                    } finally {
+                        isRestoring = false
+                        showRestoreConfirmDialog = false
+                        backupToRestore = null
+                        restoreBackupDateTime = null
                     }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { 
-                        if (!isRestoring) {
-                            showRestoreConfirmDialog = false
-                            backupToRestore = null
-                            restoreBackupDateTime = null
-                        }
-                    },
-                    enabled = !isRestoring
-                ) {
-                    Text("Annulla")
                 }
             }
         )
@@ -1841,103 +1807,46 @@ item {
 
     // ========== CONFERMA IMPORT BACKUP DA FILE ESTERNO ==========
     if (showExternalImportConfirmDialog && pendingExternalImport != null) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!isRestoring) {
-                    showExternalImportConfirmDialog = false
-                    pendingExternalImport = null
-                    pendingExternalImportName = null
-                }
+        com.agenda.clienti.presentation.screens.settings.dialogs.ExternalImportDialog(
+            importFileName = pendingExternalImportName,
+            isRestoring = isRestoring,
+            onDismiss = {
+                showExternalImportConfirmDialog = false
+                pendingExternalImport = null
+                pendingExternalImportName = null
             },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Restore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Conferma importazione backup",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Vuoi importare il backup \"${pendingExternalImportName ?: ""}\"?",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Questa operazione sovrascriverà tutti gli appuntamenti e i clienti esistenti.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    if (isRestoring) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        isRestoring = true
-                        scope.launch {
-                            try {
-                                val file = pendingExternalImport
-                                if (file != null) {
-                                    val resultImport = backupManager.importData(file)
-                                    if (resultImport.isSuccess) {
-                                        val importedAppointments = resultImport.getOrNull() ?: emptyList()
-                                        importedAppointments.forEach { appointment ->
-                                            if (!appointment.reminderSent) {
-                                                try {
-                                                    smsScheduler.scheduleReminder(appointment)
-                                                } catch (e: Exception) {
-                                                    android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
-                                                }
-                                            }
+            onConfirm = {
+                isRestoring = true
+                scope.launch {
+                    try {
+                        val file = pendingExternalImport
+                        if (file != null) {
+                            val resultImport = backupManager.importData(file)
+                            if (resultImport.isSuccess) {
+                                val importedAppointments = resultImport.getOrNull() ?: emptyList()
+                                importedAppointments.forEach { appointment ->
+                                    if (!appointment.reminderSent) {
+                                        try {
+                                            smsScheduler.scheduleReminder(appointment)
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("SettingsScreen", "Errore programmazione SMS dopo restore", e)
                                         }
-                                        backupStatus = "✅ Backup importato con successo!"
-                                        backupFiles = backupManager.getBackupFiles()
-                                    } else {
-                                        backupStatus = "❌ Errore durante l'importazione: ${resultImport.exceptionOrNull()?.message}"
                                     }
                                 }
-                            } catch (e: Exception) {
-                                backupStatus = "❌ Errore: ${e.message}"
-                            } finally {
-                                isRestoring = false
-                                showExternalImportConfirmDialog = false
-                                pendingExternalImport = null
-                                pendingExternalImportName = null
+                                backupStatus = "✅ Backup importato con successo!"
+                                backupFiles = backupManager.getBackupFiles()
+                            } else {
+                                backupStatus = "❌ Errore durante l'importazione: ${resultImport.exceptionOrNull()?.message}"
                             }
                         }
-                    },
-                    enabled = !isRestoring
-                ) {
-                    if (isRestoring) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Importa")
+                    } catch (e: Exception) {
+                        backupStatus = "❌ Errore: ${e.message}"
+                    } finally {
+                        isRestoring = false
+                        showExternalImportConfirmDialog = false
+                        pendingExternalImport = null
+                        pendingExternalImportName = null
                     }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        if (!isRestoring) {
-                            showExternalImportConfirmDialog = false
-                            pendingExternalImport = null
-                            pendingExternalImportName = null
-                        }
-                    },
-                    enabled = !isRestoring
-                ) {
-                    Text("Annulla")
                 }
             }
         )
@@ -1945,111 +1854,55 @@ item {
 
     // ========== TIME PICKER PER ORARIO FISSO ==========
     if (showFixedTimePicker) {
-        val timePickerState = rememberTimePickerState(
+        com.agenda.clienti.presentation.screens.settings.dialogs.SettingsTimePickerDialog(
+            title = "Orario promemoria SMS",
             initialHour = fixedHour,
             initialMinute = fixedMinute,
-            is24Hour = true
-        )
-
-        AlertDialog(
-            onDismissRequest = { showFixedTimePicker = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.AccessTime,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Orario promemoria SMS",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TimePicker(state = timePickerState)
+            onDismiss = { showFixedTimePicker = false },
+            onConfirm = { hour, minute ->
+                fixedHour = hour
+                fixedMinute = minute
+                scope.launch {
+                    settingsPreferences.setFixedTime(hour, minute)
+                    smsScheduler.rescheduleAllFuture()
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        fixedHour = timePickerState.hour
-                        fixedMinute = timePickerState.minute
-                        scope.launch {
-                            settingsPreferences.setFixedTime(fixedHour, fixedMinute)
-                            smsScheduler.rescheduleAllFuture()
-                        }
-                        showFixedTimePicker = false
-                    }
-                ) {
-                    Text("OK")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFixedTimePicker = false }) {
-                    Text("Annulla")
-                }
+                showFixedTimePicker = false
             }
         )
     }
 
     if (showConfirmTimePicker) {
-        val timePickerState = rememberTimePickerState(
+        com.agenda.clienti.presentation.screens.settings.dialogs.SettingsTimePickerDialog(
+            title = "Orario promemoria nel calendario",
             initialHour = confirmReminderHour,
             initialMinute = confirmReminderMinute,
-            is24Hour = true
-        )
-
-        AlertDialog(
-            onDismissRequest = { showConfirmTimePicker = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.AccessTime,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Orario promemoria nel calendario",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TimePicker(state = timePickerState)
+            onDismiss = { showConfirmTimePicker = false },
+            onConfirm = { hour, minute ->
+                confirmReminderHour = hour
+                confirmReminderMinute = minute
+                scope.launch {
+                    settingsPreferences.setConfirmReminderTime(hour, minute)
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmReminderHour = timePickerState.hour
-                        confirmReminderMinute = timePickerState.minute
-                        scope.launch {
-                            settingsPreferences.setConfirmReminderTime(
-                                timePickerState.hour, timePickerState.minute
-                            )
-                        }
-                        showConfirmTimePicker = false
-                    }
-                ) {
-                    Text("OK")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfirmTimePicker = false }) {
-                    Text("Annulla")
-                }
+                showConfirmTimePicker = false
             }
+        )
+    }
+
+    if (showNonWorkingDaysDialog) {
+        com.agenda.clienti.presentation.screens.calendar.NonWorkingDaysDialog(
+            nonWorkingDays = nonWorkingDays,
+            appointments = appointments,
+            onAddDates = { dates ->
+                scope.launch {
+                    settingsPreferences.addNonWorkingDays(dates)
+                }
+            },
+            onRemoveDate = { dateIso ->
+                scope.launch {
+                    settingsPreferences.setNonWorkingDay(dateIso, false)
+                }
+            },
+            onDismiss = { showNonWorkingDaysDialog = false }
         )
     }
 }

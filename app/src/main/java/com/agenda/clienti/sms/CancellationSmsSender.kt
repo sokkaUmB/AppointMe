@@ -36,8 +36,8 @@ class CancellationSmsSender(private val context: Context) {
         data class Error(val reason: String) : SendResult()
     }
 
-    suspend fun send(appointment: Appointment, oldDataOra: Long): SendResult {
-        if (!shouldSendCancellation(appointment.reminderSent, oldDataOra, System.currentTimeMillis())) {
+    suspend fun send(appointment: Appointment, oldDataOra: Long, forceSend: Boolean = false): SendResult {
+        if (!forceSend && !shouldSendCancellation(appointment.reminderSent, oldDataOra, System.currentTimeMillis())) {
             Log.i(TAG, "SMS cancellazione non inviato: appuntamento trascorso o promemoria mai inviato")
             return SendResult.Error("Appuntamento trascorso: SMS non inviato")
         }
@@ -77,19 +77,22 @@ class CancellationSmsSender(private val context: Context) {
         return SendResult.Success
     }
 
-    private fun buildCancellationMessage(appointment: Appointment, oldDataOra: Long): String {
+    internal fun buildCancellationMessage(appointment: Appointment, oldDataOra: Long): String {
         val cal = Calendar.getInstance().apply { timeInMillis = oldDataOra }
 
         val dayName = when (cal.get(Calendar.DAY_OF_WEEK)) {
-            Calendar.MONDAY -> "LUNEDI"
-            Calendar.TUESDAY -> "MARTEDI"
-            Calendar.WEDNESDAY -> "MERCOLEDI"
-            Calendar.THURSDAY -> "GIOVEDI"
-            Calendar.FRIDAY -> "VENERDI"
+            Calendar.MONDAY -> "LUNEDÌ"
+            Calendar.TUESDAY -> "MARTEDÌ"
+            Calendar.WEDNESDAY -> "MERCOLEDÌ"
+            Calendar.THURSDAY -> "GIOVEDÌ"
+            Calendar.FRIDAY -> "VENERDÌ"
             Calendar.SATURDAY -> "SABATO"
             Calendar.SUNDAY -> "DOMENICA"
             else -> ""
         }
+
+        val dateDayMonthFormat = SimpleDateFormat("d MMMM", Locale.ITALIAN)
+        val formattedDayMonth = dateDayMonthFormat.format(Date(oldDataOra))
 
         val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALIAN)
         val formattedTime = timeFormat.format(Date(oldDataOra))
@@ -100,7 +103,7 @@ class CancellationSmsSender(private val context: Context) {
             appointment.clientName
         }
 
-        return "Ciao $smsName, l'appuntamento del $dayName alle $formattedTime e' stato annullato. Grazie"
+        return "Ciao $smsName, l'appuntamento di $dayName $formattedDayMonth alle ore $formattedTime è stato annullato. Grazie"
     }
 
     private fun getSmsManager(): SmsManager {

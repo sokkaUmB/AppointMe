@@ -13,6 +13,8 @@ interface AppointmentRepository {
     suspend fun markReminderSent(id: String)
     suspend fun resetReminderSent(id: String)
     suspend fun markReminderSentAt(id: String, sentAt: Long)
+    suspend fun markEarlyReminderSentAt(id: String, sentAt: Long)
+    suspend fun resetEarlyReminderSent(id: String)
     suspend fun markConfirmationSent(id: String)
     suspend fun search(query: String): List<Appointment>
 }

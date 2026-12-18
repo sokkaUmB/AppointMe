@@ -4,6 +4,7 @@ build/
 *.apk
 *.iml
 .idea/
+backup_safety/
 
 # Artefatti di debug da logcat/adb, mai committare
 crash_log*.txt

@@ -59,18 +59,10 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
         initialValue = emptyList()
     )
 
-    private var loadingStartTime = 0L
-    private val MIN_LOADING_DURATION = 1500L
-
     init {
         viewModelScope.launch {
             appointments.collect {
                 if (_uiState.value.isLoading) {
-                    val elapsed = System.currentTimeMillis() - loadingStartTime
-                    val remaining = MIN_LOADING_DURATION - elapsed
-                    if (remaining > 0) {
-                        kotlinx.coroutines.delay(remaining)
-                    }
                     _uiState.update { state -> state.copy(isLoading = false) }
                 }
             }
@@ -78,7 +70,6 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
     }
 
     fun refreshAppointments() {
-        loadingStartTime = System.currentTimeMillis()
         _uiState.update { it.copy(isLoading = true, error = null) }
     }
 
@@ -109,7 +100,11 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
         }
     }
 
-    fun updateAppointment(appointment: Appointment, oldDataOra: Long = appointment.dataOra) {
+    fun updateAppointment(
+        appointment: Appointment,
+        oldDataOra: Long = appointment.dataOra,
+        sendCancellationSms: Boolean = false
+    ) {
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoading = true, error = null) }
@@ -126,36 +121,36 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                     userNotificationScheduler.cancelFor(updated.id)
 
                     val dateChanged = oldDataOra != updated.dataOra
-                    val autoMoveSmsEnabled = settingsPreferences.autoMoveSmsEnabled.first()
+                    if (dateChanged || !updated.earlyReminderSent) {
+                        repository.resetEarlyReminderSent(updated.id)
+                    }
+                    val effectiveAppointment = if (dateChanged) {
+                        updated.copy(earlyReminderSent = false, earlyReminderSentAt = null)
+                    } else updated
 
-                    when (MoveSmsLogic.decide(
-                        updated.reminderSent, dateChanged, autoMoveSmsEnabled
-                    )) {
-                        MoveSmsLogic.MoveSmsAction.CancelAndRebook -> {
-                            cancellationSmsSender.send(updated, oldDataOra)
-                            repository.resetReminderSent(updated.id)
+                    if (sendCancellationSms && dateChanged && effectiveAppointment.isValidPhone()) {
+                        cancellationSmsSender.send(effectiveAppointment, oldDataOra, forceSend = true)
+                        repository.resetReminderSent(effectiveAppointment.id)
 
-                            if (ReminderTimeLogic.shouldSendImmediateReminder(
-                                    updated.dataOra, System.currentTimeMillis()
-                                )
-                            ) {
-                                val sent = sendImmediateReminder(updated)
-                                if (sent) {
-                                    repository.markReminderSentAt(updated.id, System.currentTimeMillis())
-                                }
-                            } else {
-                                scheduleReminder(updated.copy(reminderSent = false, reminderSentAt = null))
+                        if (ReminderTimeLogic.shouldSendImmediateReminder(
+                                effectiveAppointment.dataOra, System.currentTimeMillis()
+                            )
+                        ) {
+                            val sent = sendImmediateReminder(effectiveAppointment)
+                            if (sent) {
+                                repository.markReminderSentAt(effectiveAppointment.id, System.currentTimeMillis())
                             }
+                            scheduleReminder(effectiveAppointment.copy(reminderSent = sent, reminderSentAt = if (sent) System.currentTimeMillis() else null))
+                        } else {
+                            scheduleReminder(effectiveAppointment.copy(reminderSent = false, reminderSentAt = null))
                         }
-                        MoveSmsLogic.MoveSmsAction.RebookOnly -> {
-                            scheduleReminder(updated.copy(reminderSent = false, reminderSentAt = null))
-                        }
-                        MoveSmsLogic.MoveSmsAction.ScheduleNormal -> {
-                            scheduleReminder(updated)
-                        }
-                        MoveSmsLogic.MoveSmsAction.None -> {
-                            // Nessuna azione
-                        }
+                    } else if (dateChanged) {
+                        // Spostato senza invio SMS di cancellazione
+                        repository.resetReminderSent(effectiveAppointment.id)
+                        scheduleReminder(effectiveAppointment.copy(reminderSent = false, reminderSentAt = null))
+                    } else {
+                        // Data non cambiata (es. modifica testo, cliente, note o anticipo)
+                        scheduleReminder(effectiveAppointment)
                     }
 
                     scheduleUserNotification(updated)
@@ -169,8 +164,8 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
         }
     }
 
-    fun deleteAppointment(id: String) {
-        android.util.Log.d("AppointmentViewModel", "deleteAppointment id=$id")
+    fun deleteAppointment(id: String, sendCancellationSms: Boolean = false) {
+        android.util.Log.d("AppointmentViewModel", "deleteAppointment id=$id sendSms=$sendCancellationSms")
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoading = true, error = null) }
@@ -178,8 +173,8 @@ class AppointmentViewModel(private val application: Application) : ViewModel() {
                 userNotificationScheduler.cancelFor(id)
 
                 val appointment = repository.getById(id)
-                if (appointment != null && appointment.reminderSent) {
-                    cancellationSmsSender.send(appointment, appointment.dataOra)
+                if (appointment != null && sendCancellationSms && appointment.isValidPhone()) {
+                    cancellationSmsSender.send(appointment, appointment.dataOra, forceSend = true)
                 }
 
                 val result = repository.delete(id)

@@ -34,6 +34,7 @@ import com.agenda.clienti.backup.BackupWorker
 import com.agenda.clienti.presentation.screens.*
 import com.agenda.clienti.presentation.screens.BackupManagementScreen
 import com.agenda.clienti.presentation.screens.OnboardingScreen
+import com.agenda.clienti.sms.TemplateManager
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.presentation.viewmodel.ClientViewModel
 import com.agenda.clienti.presentation.viewmodel.SharedViewModel
@@ -80,6 +81,12 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             
             LaunchedEffect(Unit) {
+                try {
+                    TemplateManager(this@MainActivity).checkAndUpgradeTemplates()
+                } catch (e: Exception) {
+                    // Silenzioso
+                }
+
                 try {
                     val mode = settingsPreferences.themeMode.first()
                     themeManager.applyTheme(mode)

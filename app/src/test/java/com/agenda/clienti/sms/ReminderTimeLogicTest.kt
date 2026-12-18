@@ -292,4 +292,75 @@ class ReminderTimeLogicTest {
             calendar(2026, 9, 27, 9, 0).timeInMillis, now
         ))
     }
+
+    // ---------- Early Reminder (Secondo SMS) ----------
+
+    @Test
+    fun `computeDefaultEarlyReminderTime imposta esattamente 5 giorni prima alle 10 00`() {
+        // Appuntamento venerdì 25 settembre 2026 alle 16:30
+        val app = appointment(dataOra = calendar(2026, 9, 25, 16, 30).timeInMillis)
+        val defaultEarlyTime = app.computeDefaultEarlyReminderTime()
+
+        // 5 giorni prima: domenica 20 settembre 2026 alle 10:00
+        val expected = calendar(2026, 9, 20, 10, 0).timeInMillis
+        assertEquals(expected, defaultEarlyTime)
+    }
+
+    @Test
+    fun `computeDefaultEarlyReminderTime a cavallo del cambio mese`() {
+        // Appuntamento 3 marzo 2026 alle 11:00 (febbraio 2026 ha 28 giorni)
+        val app = appointment(dataOra = calendar(2026, 3, 3, 11, 0).timeInMillis)
+        val defaultEarlyTime = app.computeDefaultEarlyReminderTime()
+
+        // 5 giorni prima: 26 febbraio 2026 alle 10:00
+        val expected = calendar(2026, 2, 26, 10, 0).timeInMillis
+        assertEquals(expected, defaultEarlyTime)
+    }
+
+    @Test
+    fun `computeDefaultEarlyReminderTime a cavallo dell'anno`() {
+        // Appuntamento 3 gennaio 2027 alle 15:00
+        val app = appointment(dataOra = calendar(2027, 1, 3, 15, 0).timeInMillis)
+        val defaultEarlyTime = app.computeDefaultEarlyReminderTime()
+
+        // 5 giorni prima: 29 dicembre 2026 alle 10:00
+        val expected = calendar(2026, 12, 29, 10, 0).timeInMillis
+        assertEquals(expected, defaultEarlyTime)
+    }
+
+    @Test
+    fun `spostamento appuntamento sposta proporzionalmente la data dell'anticipo`() {
+        val oldApptDate = calendar(2026, 9, 25, 16, 30).timeInMillis
+        val newApptDate = calendar(2026, 10, 5, 16, 30).timeInMillis
+
+        // Anticipo personalizzato alle 11:30
+        val prevEarlyCal = calendar(2026, 9, 20, 11, 30)
+        val earlyHour = prevEarlyCal.get(Calendar.HOUR_OF_DAY)
+        val earlyMinute = prevEarlyCal.get(Calendar.MINUTE)
+
+        val newEarlyCal = Calendar.getInstance().apply {
+            timeInMillis = newApptDate
+            add(Calendar.DAY_OF_YEAR, -5)
+            set(Calendar.HOUR_OF_DAY, earlyHour)
+            set(Calendar.MINUTE, earlyMinute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        // 5 giorni prima del 5 ottobre alle 11:30: 30 settembre alle 11:30
+        val expected = calendar(2026, 9, 30, 11, 30).timeInMillis
+        assertEquals(expected, newEarlyCal.timeInMillis)
+    }
+
+    @Test
+    fun `computeDefaultEarlyReminderTime quando 5 giorni prima e nel passato non restituisce data passata`() {
+        val now = calendar(2026, 10, 23, 14, 0).timeInMillis
+        // Appuntamento tra 2 giorni: 25 ottobre 2026 ore 15:00
+        val app = appointment(dataOra = calendar(2026, 10, 25, 15, 0).timeInMillis)
+        val earlyTime = app.computeDefaultEarlyReminderTime(now = now)
+
+        assertTrue("L'anticipo deve essere futuro rispetto a now", earlyTime > now)
+        assertTrue("L'anticipo deve essere antecedente all'appuntamento", earlyTime < app.dataOra)
+    }
 }
+

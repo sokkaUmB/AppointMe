@@ -5,7 +5,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -62,6 +66,28 @@ class SettingsPreferences(private val context: Context) {
 
         // Servizio nel titolo dell'evento calendario ("Appuntamento <servizio> alle ore HH:mm")
         private val CONFIRM_EVENT_SERVICE = stringPreferencesKey("confirm_event_service")
+
+        // Date specifiche impostate come giorni non lavorativi (formato ISO YYYY-MM-DD)
+        private val NON_WORKING_DAYS = stringSetPreferencesKey("non_working_days")
+
+        fun toIsoDate(year: Int, monthZeroBased: Int, day: Int): String =
+            LocalDate.of(year, monthZeroBased + 1, day).toString()
+
+        fun timestampToIsoDate(
+            timestampMillis: Long,
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): String = Instant.ofEpochMilli(timestampMillis).atZone(zoneId).toLocalDate().toString()
+
+        fun expandDateRange(start: LocalDate, end: LocalDate): Set<String> {
+            if (end.isBefore(start)) return emptySet()
+            val result = linkedSetOf<String>()
+            var current = start
+            while (!current.isAfter(end)) {
+                result.add(current.toString())
+                current = current.plusDays(1)
+            }
+            return result
+        }
     }
 
     // Flow per osservare la modalità di invio
@@ -146,6 +172,10 @@ class SettingsPreferences(private val context: Context) {
      */
     val autoMoveSmsEnabled: Flow<Boolean> = context.settingsDataStore.data.map { preferences ->
         preferences[AUTO_MOVE_SMS_ENABLED] ?: true
+    }
+
+    val nonWorkingDays: Flow<Set<String>> = context.settingsDataStore.data.map { preferences ->
+        preferences[NON_WORKING_DAYS] ?: emptySet()
     }
 
     // Funzioni per aggiornare le preferenze
@@ -248,6 +278,27 @@ class SettingsPreferences(private val context: Context) {
     suspend fun setAutoMoveSmsEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[AUTO_MOVE_SMS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setNonWorkingDay(dateIso: String, isNonWorking: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            val current = preferences[NON_WORKING_DAYS]?.toMutableSet() ?: mutableSetOf()
+            if (isNonWorking) {
+                current.add(dateIso)
+            } else {
+                current.remove(dateIso)
+            }
+            preferences[NON_WORKING_DAYS] = current
+        }
+    }
+
+    suspend fun addNonWorkingDays(datesIso: Collection<String>) {
+        if (datesIso.isEmpty()) return
+        context.settingsDataStore.edit { preferences ->
+            val current = preferences[NON_WORKING_DAYS]?.toMutableSet() ?: mutableSetOf()
+            current.addAll(datesIso)
+            preferences[NON_WORKING_DAYS] = current
         }
     }
 

@@ -3,6 +3,7 @@
 package com.agenda.clienti.presentation.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.animation.core.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
@@ -36,6 +38,7 @@ import androidx.navigation.NavController
 import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.utils.PdfGenerator
+import com.agenda.clienti.utils.SettingsPreferences
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.widget.Toast
@@ -55,23 +58,47 @@ fun CalendarScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     val context = LocalContext.current
+    val settingsPreferences = remember { SettingsPreferences(context) }
+    val nonWorkingDays by settingsPreferences.nonWorkingDays.collectAsState(initial = emptySet())
+    var showNonWorkingDaysDialog by remember { mutableStateOf(false) }
+    var pendingBlockDayWithAppointments by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
     val today = LocalDate.now()
-    var displayYear by remember { mutableStateOf(today.year) }
-    var displayMonth by remember { mutableStateOf(today.monthValue - 1) }
-    var showMonthPicker by remember { mutableStateOf(false) }
+    var displayYear by rememberSaveable { mutableStateOf(today.year) }
+    var displayMonth by rememberSaveable { mutableStateOf(today.monthValue - 1) }
+    var showMonthPicker by rememberSaveable { mutableStateOf(false) }
 
-    var selectedYear by remember { mutableStateOf(today.year) }
-    var selectedMonth by remember { mutableStateOf(today.monthValue - 1) }
-    var selectedDay by remember { mutableStateOf(today.dayOfMonth) }
+    var selectedYear by rememberSaveable { mutableStateOf(today.year) }
+    var selectedMonth by rememberSaveable { mutableStateOf(today.monthValue - 1) }
+    var selectedDay by rememberSaveable { mutableStateOf(today.dayOfMonth) }
+
+    val backStackEntry = navController.currentBackStackEntry
+    LaunchedEffect(backStackEntry) {
+        backStackEntry?.savedStateHandle?.getStateFlow<Long?>("selected_date_millis", null)?.collect { timestamp ->
+            if (timestamp != null && timestamp > 0) {
+                val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+                val y = cal.get(Calendar.YEAR)
+                val m = cal.get(Calendar.MONTH)
+                val d = cal.get(Calendar.DAY_OF_MONTH)
+                displayYear = y
+                displayMonth = m
+                selectedYear = y
+                selectedMonth = m
+                selectedDay = d
+                backStackEntry.savedStateHandle.remove<Long?>("selected_date_millis")
+            }
+        }
+    }
 
     var dragOffset by remember { mutableStateOf(0f) }
     val snackbarHostState = remember { SnackbarHostState() }
     var isSnackbarVisible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
     var showPdfSheet by remember { mutableStateOf(false) }
     var pdfResult by remember { mutableStateOf<PdfGenerator.PdfResult?>(null) }
+
+    var showBatchSmsDialog by remember { mutableStateOf(false) }
+    var appointmentPendingDelete by remember { mutableStateOf<Appointment?>(null) }
 
     val pdfSaveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -115,24 +142,29 @@ fun CalendarScreen(
     val monthFormat = SimpleDateFormat("MMMM yyyy", Locale.ITALIAN)
     val monthOnlyFormat = SimpleDateFormat("MMMM", Locale.ITALIAN)
 
+    val appointmentsByDay = remember(appointments) {
+        appointments.groupBy { app ->
+            val cal = Calendar.getInstance().apply { timeInMillis = app.dataOra }
+            "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}-${cal.get(Calendar.DAY_OF_MONTH)}"
+        }
+    }
+
+    val appointmentsByMonth = remember(appointments) {
+        appointments.groupBy { app ->
+            val cal = Calendar.getInstance().apply { timeInMillis = app.dataOra }
+            "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}"
+        }
+    }
+
     fun getAppointmentsForDay(year: Int, month: Int, day: Int): List<Appointment> {
-        return appointments.filter { appointment ->
-            val appCal = Calendar.getInstance().apply { timeInMillis = appointment.dataOra }
-            appCal.get(Calendar.YEAR) == year &&
-            appCal.get(Calendar.MONTH) == month &&
-            appCal.get(Calendar.DAY_OF_MONTH) == day
-        }.sortedBy { it.dataOra }
+        return appointmentsByDay["$year-$month-$day"] ?: emptyList()
     }
 
     fun getAppointmentsForMonth(year: Int, month: Int): List<Appointment> {
-        return appointments.filter { appointment ->
-            val appCal = Calendar.getInstance().apply { timeInMillis = appointment.dataOra }
-            appCal.get(Calendar.YEAR) == year &&
-            appCal.get(Calendar.MONTH) == month
-        }.sortedBy { it.dataOra }
+        return appointmentsByMonth["$year-$month"] ?: emptyList()
     }
 
-    val selectedDayAppointments = remember(selectedYear, selectedMonth, selectedDay, appointments) {
+    val selectedDayAppointments = remember(selectedYear, selectedMonth, selectedDay, appointmentsByDay) {
         getAppointmentsForDay(selectedYear, selectedMonth, selectedDay)
     }
 
@@ -141,7 +173,7 @@ fun CalendarScreen(
         set(Calendar.MILLISECOND, 0)
         add(Calendar.DAY_OF_MONTH, 1)
     }
-    val nextDayAppointments = remember(nextDayCal, appointments) {
+    val nextDayAppointments = remember(nextDayCal, appointmentsByDay) {
         getAppointmentsForDay(
             nextDayCal.get(Calendar.YEAR),
             nextDayCal.get(Calendar.MONTH),
@@ -149,13 +181,13 @@ fun CalendarScreen(
         )
     }
 
-    val monthAppointments = remember(displayYear, displayMonth, appointments) {
+    val monthAppointments = remember(displayYear, displayMonth, appointmentsByMonth) {
         getAppointmentsForMonth(displayYear, displayMonth)
     }
 
     val nextMonthYear = if (displayMonth == 11) displayYear + 1 else displayYear
     val nextMonth = if (displayMonth == 11) 0 else displayMonth + 1
-    val nextMonthAppointments = remember(nextMonthYear, nextMonth, appointments) {
+    val nextMonthAppointments = remember(nextMonthYear, nextMonth, appointmentsByMonth) {
         getAppointmentsForMonth(nextMonthYear, nextMonth)
     }
 
@@ -270,7 +302,20 @@ fun CalendarScreen(
         }
     }
 
+    fun showNonWorkingBlockedMessage() {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar("Giorno non lavorativo: impossibile inserire appuntamenti")
+        }
+    }
+
     fun onDayLongPress(year: Int, month: Int, day: Int) {
+        val dateIso = SettingsPreferences.toIsoDate(year, month, day)
+        if (dateIso in nonWorkingDays) {
+            onDayTap(year, month, day)
+            showNonWorkingBlockedMessage()
+            return
+        }
         val cal = Calendar.getInstance().apply {
             set(year, month, day, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
@@ -296,13 +341,18 @@ fun CalendarScreen(
         }.timeInMillis
     }
 
+    val selectedDateIso = remember(selectedYear, selectedMonth, selectedDay) {
+        SettingsPreferences.toIsoDate(selectedYear, selectedMonth, selectedDay)
+    }
+    val isSelectedDayNonWorking = selectedDateIso in nonWorkingDays
+
     val titleDate = Calendar.getInstance().apply {
         set(displayYear, displayMonth, 1)
     }
 
-    var showNextDay by remember { mutableStateOf(false) }
-    var showMonthAppointments by remember { mutableStateOf(false) }
-    var showNextMonthAppointments by remember { mutableStateOf(false) }
+    var showNextDay by rememberSaveable { mutableStateOf(false) }
+    var showMonthAppointments by rememberSaveable { mutableStateOf(false) }
+    var showNextMonthAppointments by rememberSaveable { mutableStateOf(false) }
 
     val firstOfMonth = LocalDate.of(displayYear, displayMonth + 1, 1)
     val daysInMonth = firstOfMonth.lengthOfMonth()
@@ -393,10 +443,29 @@ fun CalendarScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = {
-                navController.navigate("form/date/${selectedDayTimestamp}")
-            }) {
-                Icon(Icons.Default.Add, contentDescription = "Nuovo Appuntamento")
+            FloatingActionButton(
+                onClick = {
+                    if (isSelectedDayNonWorking) {
+                        showNonWorkingBlockedMessage()
+                    } else {
+                        navController.navigate("form/date/${selectedDayTimestamp}")
+                    }
+                },
+                containerColor = if (isSelectedDayNonWorking) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    FloatingActionButtonDefaults.containerColor
+                },
+                contentColor = if (isSelectedDayNonWorking) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    contentColorFor(FloatingActionButtonDefaults.containerColor)
+                }
+            ) {
+                Icon(
+                    imageVector = if (isSelectedDayNonWorking) Icons.Default.EventBusy else Icons.Default.Add,
+                    contentDescription = if (isSelectedDayNonWorking) "Giorno non lavorativo" else "Nuovo Appuntamento"
+                )
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -474,6 +543,7 @@ fun CalendarScreen(
                                     Box(modifier = Modifier.size(cellSize))
                                 } else {
                                     val dayAppointments = getAppointmentsForDay(displayYear, displayMonth, day)
+                                    val dayIso = SettingsPreferences.toIsoDate(displayYear, displayMonth, day)
 
                                     DayCell(
                                         day = day,
@@ -482,6 +552,7 @@ fun CalendarScreen(
                                         appointments = dayAppointments,
                                         isToday = isToday(displayYear, displayMonth, day),
                                         isSelected = isSelectedDay(displayYear, displayMonth, day),
+                                        isNonWorking = dayIso in nonWorkingDays,
                                         cellSize = cellSize,
                                         onTap = { onDayTap(displayYear, displayMonth, day) },
                                         onLongPress = { onDayLongPress(displayYear, displayMonth, day) }
@@ -547,22 +618,139 @@ fun CalendarScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         IconButton(
                             onClick = {
-                                navController.navigate("form/date/${selectedDayTimestamp}")
+                                if (isSelectedDayNonWorking) {
+                                    showNonWorkingBlockedMessage()
+                                } else {
+                                    navController.navigate("form/date/${selectedDayTimestamp}")
+                                }
                             },
                             modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
-                                Icons.Default.Add,
-                                contentDescription = "Aggiungi",
-                                modifier = Modifier.size(18.dp)
+                                imageVector = if (isSelectedDayNonWorking) Icons.Default.EventBusy else Icons.Default.Add,
+                                contentDescription = if (isSelectedDayNonWorking) "Giorno non lavorativo" else "Aggiungi",
+                                modifier = Modifier.size(18.dp),
+                                tint = if (isSelectedDayNonWorking) MaterialTheme.colorScheme.error else LocalContentColor.current
                             )
                         }
                     }
-                    Text(
-                        text = "${selectedDayAppointments.size} appuntamenti",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${selectedDayAppointments.size} appuntamenti",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (selectedDayAppointments.any { it.isValidPhone() }) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            FilledTonalIconButton(
+                                onClick = { showBatchSmsDialog = true },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "Invia promemoria del giorno",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Controllo Giorno Non Lavorativo + Banner visibile
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isSelectedDayNonWorking) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EventBusy,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Giorno non lavorativo — Inserimento appuntamenti bloccato",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = isSelectedDayNonWorking,
+                            onClick = {
+                                if (isSelectedDayNonWorking) {
+                                    scope.launch {
+                                        settingsPreferences.setNonWorkingDay(selectedDateIso, false)
+                                    }
+                                } else if (selectedDayAppointments.isNotEmpty()) {
+                                    pendingBlockDayWithAppointments = selectedDateIso to selectedDayAppointments.size
+                                } else {
+                                    scope.launch {
+                                        settingsPreferences.setNonWorkingDay(selectedDateIso, true)
+                                    }
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = if (isSelectedDayNonWorking) "Rimuovi non lavorativo" else "Segna non lavorativo",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isSelectedDayNonWorking) Icons.Default.EventAvailable else Icons.Default.EventBusy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.error
+                            )
+                        )
+
+                        OutlinedButton(
+                            onClick = { showNonWorkingDaysDialog = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DateRange,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Periodo",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                 }
             }
 
@@ -628,7 +816,7 @@ fun CalendarScreen(
                                     navController.navigate("detail/${appointment.id}")
                                 },
                                 onDelete = { id ->
-                                    viewModel.deleteAppointment(id)
+                                    appointmentPendingDelete = appointments.find { it.id == id }
                                 },
                                 onRestore = { restored ->
                                     viewModel.restoreAppointment(restored)
@@ -727,7 +915,7 @@ fun CalendarScreen(
                                         navController.navigate("detail/${appointment.id}")
                                     },
                                     onDelete = { id ->
-                                        viewModel.deleteAppointment(id)
+                                        appointmentPendingDelete = appointments.find { it.id == id }
                                     },
                                     onRestore = { restored ->
                                         viewModel.restoreAppointment(restored)
@@ -817,7 +1005,7 @@ fun CalendarScreen(
                                         navController.navigate("detail/${appointment.id}")
                                     },
                                     onDelete = { id ->
-                                        viewModel.deleteAppointment(id)
+                                        appointmentPendingDelete = appointments.find { it.id == id }
                                     },
                                     onRestore = { restored ->
                                         viewModel.restoreAppointment(restored)
@@ -911,7 +1099,7 @@ fun CalendarScreen(
                                         navController.navigate("detail/${appointment.id}")
                                     },
                                     onDelete = { id ->
-                                        viewModel.deleteAppointment(id)
+                                        appointmentPendingDelete = appointments.find { it.id == id }
                                     },
                                     onRestore = { restored ->
                                         viewModel.restoreAppointment(restored)
@@ -929,151 +1117,129 @@ fun CalendarScreen(
 
     // Dialog selettore mese/anno
     if (showMonthPicker) {
-        var tempYear by remember { mutableStateOf(displayYear) }
-
-        AlertDialog(
-            onDismissRequest = { showMonthPicker = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = "Seleziona mese",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { tempYear-- }) {
-                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Anno precedente")
-                        }
-                        Text(
-                            text = tempYear.toString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                        IconButton(onClick = { tempYear++ }) {
-                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Anno successivo")
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                    val monthNames = listOf(
-                        "Gen", "Feb", "Mar", "Apr", "Mag", "Giu",
-                        "Lug", "Ago", "Set", "Ott", "Nov", "Dic"
-                    )
-
-                    Column {
-                        monthNames.chunked(3).forEach { row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                row.forEach { monthName ->
-                                    val index = monthNames.indexOf(monthName)
-                                    TextButton(
-                                        onClick = {
-                                            displayYear = tempYear
-                                            displayMonth = index
-                                            showMonthPicker = false
-                                            selectDay(tempYear, index, 1)
-                                        },
-                                        colors = ButtonDefaults.textButtonColors(
-                                            contentColor = if (index == displayMonth && tempYear == displayYear)
-                                                MaterialTheme.colorScheme.primary
-                                            else
-                                                MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = monthName,
-                                            fontSize = 16.sp,
-                                            fontWeight = if (index == displayMonth && tempYear == displayYear)
-                                                FontWeight.Bold
-                                            else
-                                                FontWeight.Normal
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showMonthPicker = false }) {
-                    Text("Chiudi")
-                }
+        com.agenda.clienti.presentation.screens.calendar.MonthPickerDialog(
+            displayYear = displayYear,
+            displayMonth = displayMonth,
+            onDismiss = { showMonthPicker = false },
+            onMonthYearSelected = { year, month ->
+                displayYear = year
+                displayMonth = month
+                selectDay(year, month, 1)
             }
         )
     }
 
     if (showPdfSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { closePdfSheet() }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(
-                    text = "Esporta PDF — ${monthTitleText(displayYear, displayMonth)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        com.agenda.clienti.presentation.screens.calendar.PdfExportSheet(
+            title = "Esporta PDF — ${monthTitleText(displayYear, displayMonth)}",
+            uri = pdfResult?.uri,
+            onShare = { sharePdf(it) },
+            onSave = { savePdf() },
+            onOpen = { openPdf(it) },
+            onDismiss = { closePdfSheet() }
+        )
+    }
+
+    // Dialog Conferma e Invio Massivo SMS del Giorno
+    if (showBatchSmsDialog) {
+        com.agenda.clienti.presentation.screens.calendar.BatchSmsDialog(
+            selectedYear = selectedYear,
+            selectedMonth = selectedMonth,
+            selectedDay = selectedDay,
+            selectedDayAppointments = selectedDayAppointments,
+            dateFormat = dateFormat,
+            timeFormat = timeFormat,
+            context = context,
+            scope = scope,
+            snackbarHostState = snackbarHostState,
+            onDismiss = { showBatchSmsDialog = false }
+        )
+    }
+
+    if (appointmentPendingDelete != null) {
+        val appt = appointmentPendingDelete!!
+        com.agenda.clienti.presentation.screens.form.dialogs.DeleteAppointmentDialog(
+            clientName = appt.clientName,
+            dataOra = appt.dataOra,
+            isFuture = appt.dataOra > System.currentTimeMillis(),
+            hasPhone = appt.isValidPhone(),
+            onConfirmWithSms = {
+                viewModel.deleteAppointment(appt.id, sendCancellationSms = true)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato e SMS inviato")
+                }
+                appointmentPendingDelete = null
+            },
+            onConfirmWithoutSms = {
+                viewModel.deleteAppointment(appt.id, sendCancellationSms = false)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Appuntamento eliminato")
+                }
+                appointmentPendingDelete = null
+            },
+            onDismiss = {
+                appointmentPendingDelete = null
+            }
+        )
+    }
+
+    if (showNonWorkingDaysDialog) {
+        com.agenda.clienti.presentation.screens.calendar.NonWorkingDaysDialog(
+            nonWorkingDays = nonWorkingDays,
+            appointments = appointments,
+            initialDate = LocalDate.of(selectedYear, selectedMonth + 1, selectedDay),
+            onAddDates = { dates ->
+                scope.launch {
+                    settingsPreferences.addNonWorkingDays(dates)
+                }
+            },
+            onRemoveDate = { dateIso ->
+                scope.launch {
+                    settingsPreferences.setNonWorkingDay(dateIso, false)
+                }
+            },
+            onDismiss = { showNonWorkingDaysDialog = false }
+        )
+    }
+
+    pendingBlockDayWithAppointments?.let { (dateIso, count) ->
+        AlertDialog(
+            onDismissRequest = { pendingBlockDayWithAppointments = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
                 )
-                HorizontalDivider()
-                pdfSheetItem(Icons.AutoMirrored.Filled.Send, "Condividi") {
-                    pdfResult?.let { sharePdf(it.uri) }
+            },
+            title = { Text("Appuntamenti già presenti") },
+            text = {
+                Text(
+                    "In questa data sono già presenti $count appuntamenti. " +
+                        "Vuoi comunque impostare il giorno come non lavorativo? " +
+                        "Gli appuntamenti esistenti resteranno visibili e gestibili, ma non potrai aggiungerne di nuovi."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            settingsPreferences.setNonWorkingDay(dateIso, true)
+                        }
+                        pendingBlockDayWithAppointments = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Conferma")
                 }
-                pdfSheetItem(Icons.Default.Save, "Salva su…") {
-                    savePdf()
-                }
-                pdfSheetItem(Icons.Default.Visibility, "Apri") {
-                    pdfResult?.let { openPdf(it.uri) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBlockDayWithAppointments = null }) {
+                    Text("Annulla")
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun pdfSheetItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -1086,6 +1252,7 @@ fun DayCell(
     appointments: List<Appointment>,
     isToday: Boolean,
     isSelected: Boolean,
+    isNonWorking: Boolean = false,
     cellSize: androidx.compose.ui.unit.Dp,
     onTap: () -> Unit,
     onLongPress: () -> Unit
@@ -1100,10 +1267,23 @@ fun DayCell(
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
+                    isSelected && isNonWorking -> MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
                     isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                    isNonWorking -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
                     isToday -> MaterialTheme.colorScheme.primaryContainer
                     appointments.isNotEmpty() -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
                     else -> Color.Transparent
+                }
+            )
+            .then(
+                if (isNonWorking) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                } else {
+                    Modifier
                 }
             )
             .pointerInput(day, year, month) {
@@ -1124,18 +1304,32 @@ fun DayCell(
                 fontWeight = when {
                     isSelected -> FontWeight.Bold
                     isToday -> FontWeight.Bold
+                    isNonWorking -> FontWeight.SemiBold
                     else -> FontWeight.Normal
                 },
                 color = when {
+                    isNonWorking -> MaterialTheme.colorScheme.error
                     isSelected -> MaterialTheme.colorScheme.primary
                     isToday -> MaterialTheme.colorScheme.primary
                     else -> getCalendarDayColor(day, month, year, -1)
                 }
             )
 
+            if (isNonWorking) {
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = "Chiuso",
+                    fontSize = 8.sp,
+                    maxLines = 1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             if (appointments.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                appointments.take(2).forEach { appointment ->
+                Spacer(modifier = Modifier.height(if (isNonWorking) 0.dp else 2.dp))
+                val maxToShow = if (isNonWorking) 1 else 2
+                appointments.take(maxToShow).forEach { appointment ->
                     Text(
                         text = "• ${appointment.title.take(4)}",
                         fontSize = 8.sp,
@@ -1144,9 +1338,9 @@ fun DayCell(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                if (appointments.size > 2) {
+                if (appointments.size > maxToShow) {
                     Text(
-                        text = "+${appointments.size - 2}",
+                        text = "+${appointments.size - maxToShow}",
                         fontSize = 7.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
