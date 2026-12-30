@@ -5,6 +5,7 @@ build/
 *.iml
 .idea/
 backup_safety/
+app/src/main/.impeccable/
 
 # Artefatti di debug da logcat/adb, mai committare
 crash_log*.txt

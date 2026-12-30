@@ -14,7 +14,7 @@
 
 **Smart Android Appointment Manager with Automated SMS Reminders, Calendar Sync & Client CRM**
 
-[![Download APK](https://img.shields.io/badge/Download_APK-v3.5.0-22c55e.svg?logo=android&logoColor=white)](https://github.com/sokkaUmB/AppointMe/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download_APK-v3.6.0-22c55e.svg?logo=android&logoColor=white)](https://github.com/sokkaUmB/AppointMe/releases/latest)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B_(API_26--34)-3ddc84.svg?logo=android&logoColor=white)](#-download--install-apk)
 [![Stack](https://img.shields.io/badge/Stack-Kotlin_%C2%B7_Jetpack_Compose_%C2%B7_Room-7f52ff.svg)](#-tech-stack--architecture)
 [![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC_BY--NC_4.0-red.svg)](LICENSE.md)
@@ -23,7 +23,7 @@
 
 <br>
 
-📲 **Latest APK:** [**Download AppointMe v3.5.0**](https://github.com/sokkaUmB/AppointMe/releases/latest)  
+📲 **Latest APK:** [**Download AppointMe v3.6.0**](https://github.com/sokkaUmB/AppointMe/releases/latest)  
 🌐 **Read in other languages:** [🇮🇹 **Italiano**](README.it.md)
 
 </div>
@@ -108,7 +108,7 @@ It combines a visual calendar, client management, and a reliable **native SMS re
 
 Pre-built APKs are published on the [**GitHub Releases**](https://github.com/sokkaUmB/AppointMe/releases/latest) page:
 
-1. Download **`AppointMe-v3.5.0.apk`** from the [latest release](https://github.com/sokkaUmB/AppointMe/releases/latest).
+1. Download **`AppointMe-v3.6.0.apk`** from the [latest release](https://github.com/sokkaUmB/AppointMe/releases/latest).
 2. Open the `.apk` file on your Android device (**Android 8.0 Oreo / API 26** or higher).
 3. If prompted, allow installation from unknown sources for your browser/file manager.
 4. Grant the requested permissions (**SMS**, **Contacts**, **Notifications**, and **Exact Alarms** / **Battery Optimization exemption** for reliable background reminders).
@@ -172,7 +172,7 @@ See [`apps_script/ISTRUZIONI.md`](apps_script/ISTRUZIONI.md) for the step-by-ste
 ```
 AppointMe/
 ├── app/
-│   ├── build.gradle.kts        # Android app module configuration (v3.5.0)
+│   ├── build.gradle.kts        # Android app module configuration (v3.6.0)
 │   ├── schemas/                # Exported Room database schemas
 │   └── src/
 │       ├── main/

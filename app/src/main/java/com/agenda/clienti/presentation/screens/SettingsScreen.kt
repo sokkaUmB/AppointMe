@@ -421,10 +421,14 @@ fun SettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp),
+                .padding(paddingValues),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                SettingsSectionHeader("Aspetto")
+            }
+
             // ========== TEMA ==========
             item {
                 Card(
@@ -483,6 +487,10 @@ fun SettingsScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
             
+            item {
+                SettingsSectionHeader("Scorciatoie rapide")
+            }
+
             // ========== RICERCA ==========
             item {
                 Card(
@@ -656,6 +664,10 @@ fun SettingsScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
             
+            item {
+                SettingsSectionHeader("Backup e dati")
+            }
+
             // ========== BACKUP ==========
             item {
                 Card(
@@ -784,7 +796,7 @@ fun SettingsScreen(
                                         },
                                         enabled = !isRestoring
                                     ) {
-                                        Text("Ripristina", fontSize = 12.sp)
+                                        Text("Ripristina", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -891,6 +903,10 @@ fun SettingsScreen(
                 }
             }
             
+            item {
+                SettingsSectionHeader("Affidabilità Android")
+            }
+
             // ========== BATTERY OPTIMIZATION ==========
             item {
                 Card(
@@ -1061,6 +1077,10 @@ fun SettingsScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
             
+            item {
+                SettingsSectionHeader("SMS e notifiche")
+            }
+
             // ========== MODALITÀ PROMEMORIA ==========
             item {
                 Card(
@@ -1656,36 +1676,30 @@ item {
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-            templates.forEach { (index, template) ->
-                Card(
+            templates.entries.forEachIndexed { listIdx, (index, template) ->
+                if (listIdx > 0) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                }
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = template,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        IconButton(
-                            onClick = {
-                                selectedTemplateIndex = index
-                                editedTemplateText = template
-                                showTemplateDialog = true
-                            }
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Modifica template")
+                    Text(
+                        text = template,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    IconButton(
+                        onClick = {
+                            selectedTemplateIndex = index
+                            editedTemplateText = template
+                            showTemplateDialog = true
                         }
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "Modifica template")
                     }
                 }
             }
@@ -1693,6 +1707,10 @@ item {
     }
 }
             
+item {
+    SettingsSectionHeader("Informazioni")
+}
+
 // ========== INFO ==========
 item {
     Card(
@@ -1905,4 +1923,15 @@ item {
             onDismiss = { showNonWorkingDaysDialog = false }
         )
     }
+}
+
+@Composable
+private fun SettingsSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp)
+    )
 }

@@ -302,6 +302,15 @@ class SettingsPreferences(private val context: Context) {
         }
     }
 
+    suspend fun removeNonWorkingDays(datesIso: Collection<String>) {
+        if (datesIso.isEmpty()) return
+        context.settingsDataStore.edit { preferences ->
+            val current = preferences[NON_WORKING_DAYS]?.toMutableSet() ?: mutableSetOf()
+            current.removeAll(datesIso.toSet())
+            preferences[NON_WORKING_DAYS] = current
+        }
+    }
+
     /**
      * Contatore fallimenti backup. Usato da BackupWorker nei percorsi di errore:
      * usa .first() (il flusso data di DataStore non completa mai, un collect

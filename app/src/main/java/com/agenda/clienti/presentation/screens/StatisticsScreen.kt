@@ -16,10 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.presentation.viewmodel.ClientViewModel
@@ -76,13 +74,23 @@ fun StatisticsScreen(
         .sortedByDescending { it.second }
         .take(5)
     
-    val monthStats = mutableMapOf<String, Int>()
-    appointments.forEach { appointment ->
-        val date = Date(appointment.dataOra)
-        val month = SimpleDateFormat("MMM yyyy", Locale.ITALIAN).format(date)
-        monthStats[month] = (monthStats[month] ?: 0) + 1
+    val monthDisplayFormat = SimpleDateFormat("MMM yyyy", Locale.ITALIAN)
+    val sortedMonthStats = remember(appointments) {
+        appointments
+            .groupBy { appointment ->
+                val cal = Calendar.getInstance().apply { timeInMillis = appointment.dataOra }
+                cal.get(Calendar.YEAR) * 100 + cal.get(Calendar.MONTH)
+            }
+            .toList()
+            .sortedBy { it.first }
+            .takeLast(6)
+            .map { (yearMonthKey, list) ->
+                val year = yearMonthKey / 100
+                val month = yearMonthKey % 100
+                val cal = Calendar.getInstance().apply { set(year, month, 1) }
+                monthDisplayFormat.format(cal.time) to list.size
+            }
     }
-    val sortedMonthStats = monthStats.toList().sortedBy { it.first }.takeLast(6)
     
     Scaffold(
         topBar = {
@@ -98,7 +106,7 @@ fun StatisticsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Statistiche",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -114,8 +122,8 @@ fun StatisticsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp),
+                .padding(paddingValues),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ===== RIEPILOGO GENERALE =====
@@ -169,24 +177,10 @@ fun StatisticsScreen(
                                 color = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.weight(1f)
                             )
-                        }
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
                             StatItem(
                                 label = "SMS inviati",
                                 value = appointmentsWithReminder.size.toString(),
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatItem(
-                                label = "Media per cliente",
-                                value = avgPerClient,
-                                color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -214,10 +208,9 @@ fun StatisticsScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "$reminderPercentage%",
-                                fontSize = 36.sp,
+                                style = MaterialTheme.typography.displaySmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontFamily = FontFamily.Monospace
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "SMS inviati",
@@ -236,10 +229,9 @@ fun StatisticsScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = avgPerClient,
-                                fontSize = 36.sp,
+                                style = MaterialTheme.typography.displaySmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontFamily = FontFamily.Monospace
+                                color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
                                 text = "Media per cliente",
@@ -256,7 +248,10 @@ fun StatisticsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp)
@@ -287,7 +282,7 @@ fun StatisticsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "🏆 Cliente più frequente",
+                                    text = "Cliente più frequente",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -315,7 +310,7 @@ fun StatisticsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "📅 Giorno più attivo",
+                                    text = "Giorno più attivo",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
@@ -329,7 +324,12 @@ fun StatisticsScreen(
             if (sortedMonthStats.isNotEmpty()) {
                 item {
                     Card(
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp)
@@ -380,7 +380,7 @@ fun StatisticsScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(28.dp)
+                                            .height(24.dp)
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(
                                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -390,31 +390,27 @@ fun StatisticsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth((count.toFloat() / maxCount).coerceIn(0f, 1f))
                                                 .fillMaxHeight()
+                                                .clip(RoundedCornerShape(6.dp))
                                                 .background(
-                                                    if (count == maxCount) 
-                                                        MaterialTheme.colorScheme.primary 
-                                                    else 
+                                                    if (count == maxCount)
+                                                        MaterialTheme.colorScheme.primary
+                                                    else
                                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                                                 )
-                                                .clip(RoundedCornerShape(6.dp))
                                         )
-                                        if (count > 0) {
-                                            Text(
-                                                text = count.toString(),
-                                                color = if (count == maxCount) 
-                                                    Color.White 
-                                                else 
-                                                    MaterialTheme.colorScheme.onSurface,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 8.dp)
-                                                    .wrapContentWidth(Alignment.End)
-                                                    .align(Alignment.Center)
-                                            )
-                                        }
                                     }
+
+                                    Text(
+                                        text = count.toString(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (count == maxCount) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.width(28.dp)
+                                    )
                                 }
                             }
                         }
@@ -456,31 +452,11 @@ fun StatisticsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             StatItem(
-                                label = "Totali",
-                                value = totalAppointments.toString(),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatItem(
                                 label = "Passati",
                                 value = pastAppointments.size.toString(),
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f)
                             )
-                            StatItem(
-                                label = "Futuri",
-                                value = upcomingAppointments.size.toString(),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
                             StatItem(
                                 label = "Oggi",
                                 value = todayAppointments.size.toString(),
@@ -516,7 +492,10 @@ fun StatisticsScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp)
@@ -581,7 +560,10 @@ fun StatisticsScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp)
@@ -708,18 +690,15 @@ fun StatItem(
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = color,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 20.sp
+            color = color
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            fontSize = 11.sp
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }

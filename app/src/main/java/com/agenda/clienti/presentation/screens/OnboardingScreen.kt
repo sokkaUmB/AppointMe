@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.*
@@ -131,64 +132,72 @@ fun OnboardingScreen(
     
     Scaffold(
         topBar = {
-            if (currentPage > 0 && currentPage < pages.size - 1) {
-                TopAppBar(
-                    title = {},
-                    navigationIcon = {
-                        TextButton(onClick = { currentPage-- }) {
-                            Text("Indietro")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+            if (currentPage > 0) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Passaggio ${currentPage + 1} di ${pages.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                )
+                    LinearProgressIndicator(
+                        progress = { (currentPage + 1).toFloat() / pages.size },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                    )
+                }
             }
         },
         bottomBar = {
-            if (currentPage < pages.size - 1) {
+            if (currentPage > 0 && currentPage < pages.size - 1) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     tonalElevation = 2.dp,
-                    shadowElevation = 8.dp
+                    shadowElevation = 2.dp
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .navigationBarsPadding()
                             .padding(16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (currentPage > 0) {
-                            TextButton(onClick = { currentPage-- }) {
-                                Text("Indietro")
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.width(1.dp))
+                        TextButton(onClick = { currentPage-- }) {
+                            Text("Indietro")
                         }
-                        
-                        if (currentPage > 0) {
-                            Button(
-                                onClick = { currentPage++ },
-                                enabled = currentPage != 1 || permissionsGranted
-                            ) {
-                                Text("Avanti")
-                            }
+                        Button(
+                            onClick = { currentPage++ },
+                            enabled = currentPage != 1 || permissionsGranted
+                        ) {
+                            Text("Avanti")
                         }
                     }
                 }
-            } else {
+            } else if (currentPage == pages.size - 1) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     tonalElevation = 2.dp,
-                    shadowElevation = 8.dp
+                    shadowElevation = 2.dp
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .navigationBarsPadding()
                             .padding(16.dp),
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        TextButton(onClick = { currentPage-- }) {
+                            Text("Indietro")
+                        }
                         Button(
                             onClick = {
                                 onOnboardingFinished(
@@ -202,7 +211,7 @@ fun OnboardingScreen(
                                     )
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.weight(1f),
                             enabled = !(backupEnabled && !batteryOptimizationEnabled)
                         ) {
                             Text("Inizia a usare AppointMe")
@@ -980,10 +989,9 @@ fun BackupStep(
                 
                 if (backupEnabled && !batteryOptimizationEnabled) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp)

@@ -14,7 +14,7 @@
 
 **App Android per la Gestione Appuntamenti con Promemoria SMS Automatici, Sync Calendario e CRM Clienti**
 
-[![Scarica APK](https://img.shields.io/badge/Scarica_APK-v3.5.0-22c55e.svg?logo=android&logoColor=white)](https://github.com/sokkaUmB/AppointMe/releases/latest)
+[![Scarica APK](https://img.shields.io/badge/Scarica_APK-v3.6.0-22c55e.svg?logo=android&logoColor=white)](https://github.com/sokkaUmB/AppointMe/releases/latest)
 [![Piattaforma](https://img.shields.io/badge/Android-8.0%2B_(API_26--34)-3ddc84.svg?logo=android&logoColor=white)](#-download-e-installazione-apk)
 [![Stack](https://img.shields.io/badge/Stack-Kotlin_%C2%B7_Jetpack_Compose_%C2%B7_Room-7f52ff.svg)](#-stack-tecnico-e-architettura)
 [![Licenza: CC BY-NC 4.0](https://img.shields.io/badge/Licenza-CC_BY--NC_4.0-red.svg)](LICENSE.md)
@@ -23,7 +23,7 @@
 
 <br>
 
-📲 **Ultimo APK:** [**Scarica AppointMe v3.5.0**](https://github.com/sokkaUmB/AppointMe/releases/latest)  
+📲 **Ultimo APK:** [**Scarica AppointMe v3.6.0**](https://github.com/sokkaUmB/AppointMe/releases/latest)  
 🌐 **Leggi in altre lingue:** [🇬🇧 **English**](README.md)
 
 </div>
@@ -108,7 +108,7 @@ Unisce calendario visivo, rubrica clienti e un **motore nativo per promemoria SM
 
 Gli APK già compilati sono disponibili nella sezione [**GitHub Releases**](https://github.com/sokkaUmB/AppointMe/releases/latest):
 
-1. Scarica **`AppointMe-v3.5.0.apk`** dall'[ultima release](https://github.com/sokkaUmB/AppointMe/releases/latest).
+1. Scarica **`AppointMe-v3.6.0.apk`** dall'[ultima release](https://github.com/sokkaUmB/AppointMe/releases/latest).
 2. Apri il file `.apk` sul tuo smartphone Android (**Android 8.0 Oreo / API 26** o superiore).
 3. Se richiesto, consenti l'installazione da origini sconosciute per il browser o il file manager usato.
 4. Concedi i permessi richiesti (**SMS**, **Contatti**, **Notifiche**, **Sveglie esatte** ed esenzione dall'**Ottimizzazione batteria** per garantire l'invio puntuale dei promemoria).
@@ -172,7 +172,7 @@ Consulta [`apps_script/ISTRUZIONI.md`](apps_script/ISTRUZIONI.md) per la guida p
 ```
 AppointMe/
 ├── app/
-│   ├── build.gradle.kts        # Configurazione modulo app (v3.5.0)
+│   ├── build.gradle.kts        # Configurazione modulo app (v3.6.0)
 │   ├── schemas/                # Schemi Room esportati
 │   └── src/
 │       ├── main/

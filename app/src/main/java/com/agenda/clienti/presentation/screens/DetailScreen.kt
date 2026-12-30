@@ -3,15 +3,17 @@ package com.agenda.clienti.presentation.screens
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -26,10 +28,9 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -44,10 +45,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
-import androidx.compose.animation.core.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,13 +60,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
 import com.agenda.clienti.sms.CalendarLinks
 import com.agenda.clienti.sms.ConfirmationSmsSender
+import com.agenda.clienti.ui.components.SmsStatusBadge
+import com.agenda.clienti.ui.theme.SmsStatusColors
 import com.agenda.clienti.utils.SettingsPreferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -100,6 +100,10 @@ fun DetailScreen(
     var isSendingEarlyReminder by remember { mutableStateOf(false) }
     var earlySmsPreviewText by remember { mutableStateOf("") }
 
+    var showConfirmSmsDialog by remember { mutableStateOf(false) }
+    var isSendingConfirmSms by remember { mutableStateOf(false) }
+    var confirmSmsPreviewText by remember { mutableStateOf("") }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -116,11 +120,11 @@ fun DetailScreen(
                         }) {
                             Icon(Icons.Default.Edit, contentDescription = "Modifica")
                         }
-                    }
-                    IconButton(onClick = {
-                        showDeleteConfirm = true
-                    }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Elimina")
+                        IconButton(onClick = {
+                            showDeleteConfirm = true
+                        }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Elimina")
+                        }
                     }
                 }
             )
@@ -128,17 +132,6 @@ fun DetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         if (appointment == null) {
-
-            val iconPulse by rememberInfiniteTransition(label = "detail_empty_pulse").animateFloat(
-                initialValue = 1f,
-                targetValue = 1.1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "pulse"
-            )
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -151,7 +144,7 @@ fun DetailScreen(
                     Icon(
                         imageVector = Icons.Default.CalendarToday,
                         contentDescription = null,
-                        modifier = Modifier.size(64.dp).graphicsLayer { scaleX = iconPulse; scaleY = iconPulse },
+                        modifier = Modifier.size(64.dp),
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -180,11 +173,11 @@ fun DetailScreen(
                 // ===== INFO CARD =====
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -234,11 +227,11 @@ fun DetailScreen(
                 // ===== REMINDER CARD =====
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -266,42 +259,16 @@ fun DetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (appointment.reminderSent) {
-                                AssistChip(
-                                    onClick = {},
-                                    label = { Text("Inviato") },
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = Color(0xFF4CAF50),
-                                        labelColor = Color.White
-                                    ),
-                                    modifier = Modifier.height(24.dp)
-                                )
-                            } else {
-                                AssistChip(
-                                    onClick = {},
-                                    label = { Text("In attesa") },
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = Color(0xFFFF9800),
-                                        labelColor = Color.White
-                                    ),
-                                    modifier = Modifier.height(24.dp)
-                                )
-                            }
+                            SmsStatusBadge(
+                                label = if (appointment.reminderSent) "Inviato" else "In attesa",
+                                containerColor = if (appointment.reminderSent) SmsStatusColors.Sent else SmsStatusColors.Pending
+                            )
                             Text(
                                 text = if (appointment.reminderSent && appointment.reminderSentAt != null) {
-                                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = appointment.reminderSentAt }
-                                    val dayName = when (cal.get(java.util.Calendar.DAY_OF_WEEK)) {
-                                        java.util.Calendar.MONDAY -> "LUNEDI"
-                                        java.util.Calendar.TUESDAY -> "MARTEDI"
-                                        java.util.Calendar.WEDNESDAY -> "MERCOLEDI"
-                                        java.util.Calendar.THURSDAY -> "GIOVEDI"
-                                        java.util.Calendar.FRIDAY -> "VENERDI"
-                                        java.util.Calendar.SATURDAY -> "SABATO"
-                                        java.util.Calendar.SUNDAY -> "DOMENICA"
-                                        else -> ""
-                                    }
-                                    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALIAN).format(java.util.Date(appointment.reminderSentAt))
-                                    "Inviato $dayName alle $time"
+                                    val formatted = java.text.SimpleDateFormat("EEEE 'alle' HH:mm", java.util.Locale.ITALIAN)
+                                        .format(java.util.Date(appointment.reminderSentAt))
+                                        .replaceFirstChar { it.titlecase(java.util.Locale.ITALIAN) }
+                                    "Inviato $formatted"
                                 } else {
                                     when (appointment.reminderModeOverride) {
                                         "fixed" -> "Alle ${String.format("%02d:%02d", appointment.customFixedHour ?: fixedHour, appointment.customFixedMinute ?: fixedMinute)} del giorno prima"
@@ -340,11 +307,11 @@ fun DetailScreen(
                 // ===== PROMEMORIA ANTICIPATO (SECONDO SMS) CARD =====
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -398,27 +365,10 @@ fun DetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                if (appointment.earlyReminderSent) {
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text("Inviato") },
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = Color(0xFF4CAF50),
-                                            labelColor = Color.White
-                                        ),
-                                        modifier = Modifier.height(24.dp)
-                                    )
-                                } else {
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text("In attesa") },
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = Color(0xFFFF9800),
-                                            labelColor = Color.White
-                                        ),
-                                        modifier = Modifier.height(24.dp)
-                                    )
-                                }
+                                SmsStatusBadge(
+                                    label = if (appointment.earlyReminderSent) "Inviato" else "In attesa",
+                                    containerColor = if (appointment.earlyReminderSent) SmsStatusColors.Sent else SmsStatusColors.Pending
+                                )
 
                                 Text(
                                     text = if (appointment.earlyReminderSent && appointment.earlyReminderSentAt != null) {
@@ -461,11 +411,11 @@ fun DetailScreen(
                 // ===== SMS DI CONFERMA CARD =====
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -476,7 +426,7 @@ fun DetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Call,
+                                imageVector = Icons.Default.Sms,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
@@ -487,52 +437,28 @@ fun DetailScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            AssistChip(
-                                onClick = {},
-                                label = {
-                                    Text(if (appointment.confirmationSmsSent) "Inviato" else "Non inviato")
-                                },
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = if (appointment.confirmationSmsSent) Color(0xFF4CAF50) else Color(0xFF9E9E9E),
-                                    labelColor = Color.White
-                                ),
-                                modifier = Modifier.height(24.dp)
+                            SmsStatusBadge(
+                                label = if (appointment.confirmationSmsSent) "Inviato" else "Non inviato",
+                                containerColor = if (appointment.confirmationSmsSent) SmsStatusColors.Sent else SmsStatusColors.Unsent
                             )
                         }
 
-                        var isResending by remember { mutableStateOf(false) }
                         Button(
-                            enabled = !isResending,
+                            enabled = !isSendingConfirmSms && appointment.isValidPhone(),
                             onClick = {
-                                isResending = true
                                 scope.launch {
-                                    try {
-                                        val reminderHour = settingsPreferences.confirmReminderHour.first()
-                                        val reminderMinute = settingsPreferences.confirmReminderMinute.first()
-                                        val icsBase = settingsPreferences.confirmIcsBaseUrl.first()
-                                        val service = settingsPreferences.confirmEventService.first()
-                                        val googleLink = CalendarLinks.googleCalendarLink(
-                                            appointment, service
-                                        )
-                                        val icsLink = CalendarLinks.icsScriptUrl(
-                                            icsBase, appointment, reminderHour, reminderMinute, service
-                                        )
-                                        val message = CalendarLinks.buildConfirmationMessage(
-                                            appointment, googleLink, icsLink
-                                        )
-                                        val result = ConfirmationSmsSender(context)
-                                            .send(appointment, message)
-                                        snackbarHostState.showSnackbar(
-                                            when (result) {
-                                                is ConfirmationSmsSender.SendResult.Success ->
-                                                    "SMS di conferma inviato a ${appointment.clientName}"
-                                                is ConfirmationSmsSender.SendResult.Error ->
-                                                    "SMS non inviato: ${result.reason}"
-                                            }
-                                        )
-                                    } finally {
-                                        isResending = false
-                                    }
+                                    val reminderHour = settingsPreferences.confirmReminderHour.first()
+                                    val reminderMinute = settingsPreferences.confirmReminderMinute.first()
+                                    val icsBase = settingsPreferences.confirmIcsBaseUrl.first()
+                                    val service = settingsPreferences.confirmEventService.first()
+                                    val googleLink = CalendarLinks.googleCalendarLink(appointment, service)
+                                    val icsLink = CalendarLinks.icsScriptUrl(
+                                        icsBase, appointment, reminderHour, reminderMinute, service
+                                    )
+                                    confirmSmsPreviewText = CalendarLinks.buildConfirmationMessage(
+                                        appointment, googleLink, icsLink
+                                    )
+                                    showConfirmSmsDialog = true
                                 }
                             }
                         ) {
@@ -737,6 +663,92 @@ fun DetailScreen(
             }
         )
     }
+
+    // Dialog di conferma invio SMS di conferma immediata
+    if (showConfirmSmsDialog && appointment != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSendingConfirmSms) showConfirmSmsDialog = false
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = if (appointment.confirmationSmsSent) "Reinvia SMS di conferma" else "Invia SMS di conferma",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Destinatario: ${appointment.clientName} (${appointment.clientPhone})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = "Anteprima testo:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Text(
+                            text = confirmSmsPreviewText,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSendingConfirmSms,
+                    onClick = {
+                        isSendingConfirmSms = true
+                        scope.launch {
+                            try {
+                                val result = ConfirmationSmsSender(context)
+                                    .send(appointment, confirmSmsPreviewText)
+                                showConfirmSmsDialog = false
+                                snackbarHostState.showSnackbar(
+                                    when (result) {
+                                        is ConfirmationSmsSender.SendResult.Success ->
+                                            "SMS di conferma inviato a ${appointment.clientName}"
+                                        is ConfirmationSmsSender.SendResult.Error ->
+                                            "SMS non inviato: ${result.reason}"
+                                    }
+                                )
+                            } finally {
+                                isSendingConfirmSms = false
+                            }
+                        }
+                    }
+                ) {
+                    Text("Conferma e Invia")
+                }
+            },
+            dismissButton = {
+                if (!isSendingConfirmSms) {
+                    TextButton(onClick = { showConfirmSmsDialog = false }) {
+                        Text("Annulla")
+                    }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -750,8 +762,9 @@ private fun DetailInfoRow(
     val modifier = if (onClick != null) {
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
+            .padding(vertical = 8.dp)
     } else {
         Modifier
             .fillMaxWidth()

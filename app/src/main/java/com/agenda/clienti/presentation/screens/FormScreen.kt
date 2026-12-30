@@ -7,8 +7,10 @@ import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.compose.ui.unit.sp
@@ -484,8 +487,6 @@ fun FormScreen(
                     suggestedMinute = 0
                 }
 
-                android.util.Log.d("FormScreen", "🔄 Ultimo appuntamento: ${lastHour}:${String.format("%02d", lastMinute)} → suggerisco ${suggestedHour}:${String.format("%02d", suggestedMinute)}")
-
                 calendar.set(Calendar.HOUR_OF_DAY, suggestedHour)
                 calendar.set(Calendar.MINUTE, suggestedMinute)
                 selectedDate = calendar.timeInMillis
@@ -493,7 +494,6 @@ fun FormScreen(
                 // Verifica se l'ora suggerita è già occupata (conflitto con un altro appuntamento)
                 val conflict = checkConflict(selectedDate, dayAppointments)
                 if (conflict) {
-                    android.util.Log.d("FormScreen", "⚠️ Conflitto rilevato per l'ora suggerita: $suggestedHour:$suggestedMinute")
                     // Cerca il prossimo slot libero
                     var foundAlternative = false
                     for (hour in suggestedHour..22) {
@@ -507,7 +507,6 @@ fun FormScreen(
                             }.timeInMillis
 
                             if (!checkConflict(checkTime, dayAppointments)) {
-                                android.util.Log.d("FormScreen", "✅ Trovato slot alternativo: $hour:$minute")
                                 calendar.set(Calendar.HOUR_OF_DAY, hour)
                                 calendar.set(Calendar.MINUTE, minute)
                                 selectedDate = calendar.timeInMillis
@@ -614,8 +613,10 @@ fun FormScreen(
                                 if (editingAppointment != null) "Modifica: ${editingAppointment.clientName}"
                                 else "Modifica Appuntamento"
                             } else "Nuovo Appuntamento",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -640,6 +641,56 @@ fun FormScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            Surface(
+                tonalElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!isFormValid && (!isEdit || editingAppointment != null)) {
+                        Text(
+                            text = if (isBlockedByNonWorkingDay) {
+                                "Scegli un giorno lavorativo per salvare"
+                            } else {
+                                "Compila i campi obbligatori (*) per salvare"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (checkDuplicateClient(clientPhone, selectedDate)) {
+                                showDuplicateClientDialog = true
+                            } else {
+                                salvaAppuntamento()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        enabled = isFormValid && !uiState.isLoading && (!isEdit || editingAppointment != null)
+                    ) {
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(if (isEdit && editingAppointment != null) "Aggiorna" else "Salva")
+                        }
+                    }
+                }
+            }
         }
     ) { paddingValues ->
         Column(
@@ -656,7 +707,7 @@ fun FormScreen(
                 shape = RoundedCornerShape(16.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             ) {
                 Column(
@@ -707,7 +758,7 @@ fun FormScreen(
                                     navController.navigate("clients_select/${System.currentTimeMillis()}")
                                 }
                             ) {
-                                Icon(Icons.Default.Person, contentDescription = "Rubrica")
+                                Icon(Icons.Default.People, contentDescription = "Rubrica clienti app")
                             }
                             IconButton(
                                 onClick = {
@@ -737,7 +788,7 @@ fun FormScreen(
                     singleLine = true,
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Email,
+                            imageVector = Icons.Default.Sms,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -764,9 +815,21 @@ fun FormScreen(
                                     headlineContent = { Text(client.name) },
                                     supportingContent = {
                                         Column {
-                                            Text("📞 ${client.phone}")
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Phone,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(client.phone, style = MaterialTheme.typography.bodySmall)
+                                            }
                                             if (client.smsName != client.name) {
-                                                Text("SMS: ${client.smsName}", fontSize = 11.sp)
+                                                Text(
+                                                    text = "SMS: ${client.smsName}",
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
                                             }
                                         }
                                     },
@@ -801,7 +864,7 @@ fun FormScreen(
                     supportingText = {
                         if (!PhoneUtils.isValidPhone(clientPhone) && clientPhone.isNotBlank()) {
                             Text(
-                                text = "Numero di telefono non valido. Inserisci un numero tra 9 e 10 cifre (es. 3331234567) o un numero internazionale con prefisso +39 e tra 9 e 10 cifre dopo il prefisso (es. +393331234567)",
+                                text = "Inserisci 9–10 cifre (es. 3331234567 o +393331234567)",
                                 color = MaterialTheme.colorScheme.error
                             )
                         } else {
@@ -864,87 +927,83 @@ fun FormScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
+                        Surface(
+                            onClick = { showDatePicker = true },
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { showDatePicker = true }
+                                .heightIn(min = 56.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
-                            OutlinedTextField(
-                                value = SimpleDateFormat("dd/MM/yyyy", Locale.ITALIAN)
-                                    .format(Date(selectedDate)),
-                                onValueChange = {},
-                                readOnly = true,
-                                enabled = false,
-                                label = { Text("Data") },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    disabledContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                    disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Modifica data",
-                                        modifier = Modifier.size(16.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Data",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = SimpleDateFormat("dd/MM/yyyy", Locale.ITALIAN)
+                                            .format(Date(selectedDate)),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                            )
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Modifica data",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
 
-                        Box(
+                        Surface(
+                            onClick = {
+                                isTimeManuallySet = true
+                                showTimePicker = true
+                            },
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
-                                    val calendar = Calendar.getInstance().apply { timeInMillis = selectedDate }
-                                    val year = calendar.get(Calendar.YEAR)
-                                    val month = calendar.get(Calendar.MONTH)
-                                    val day = calendar.get(Calendar.DAY_OF_MONTH)
-
-                                    val dayAppointments = appointments.filter { appointment ->
-                                        if (isEdit && editingAppointment != null && appointment.id == editingAppointment.id) return@filter false
-                                        val appCal = Calendar.getInstance().apply { timeInMillis = appointment.dataOra }
-                                        appCal.get(Calendar.YEAR) == year &&
-                                        appCal.get(Calendar.MONTH) == month &&
-                                        appCal.get(Calendar.DAY_OF_MONTH) == day
-                                    }
-
-                                    val conflict = checkConflict(selectedDate, dayAppointments)
-
-                                    if (conflict) {
-                                        pendingTimeSelection = selectedDate
-                                        showConflictDialog = true
-                                    } else {
-                                        isTimeManuallySet = true
-                                        showTimePicker = true
-                                    }
-                                }
+                                .heightIn(min = 56.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
-                            OutlinedTextField(
-                                value = SimpleDateFormat("HH:mm", Locale.ITALIAN)
-                                    .format(Date(selectedDate)),
-                                onValueChange = {},
-                                readOnly = true,
-                                enabled = false,
-                                label = { Text("Ora") },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f),
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                    disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Modifica ora",
-                                        modifier = Modifier.size(16.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Ora",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = SimpleDateFormat("HH:mm", Locale.ITALIAN)
+                                            .format(Date(selectedDate)),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                            )
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Modifica ora",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
 
@@ -1017,26 +1076,25 @@ fun FormScreen(
                     )
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilterChip(
                             selected = reminderModeOverride == null,
                             onClick = { reminderModeOverride = null },
-                            label = { Text("Default app") },
-                            modifier = Modifier.weight(1f)
+                            label = { Text("Default app", maxLines = 1) }
                         )
                         FilterChip(
                             selected = reminderModeOverride == "fixed",
                             onClick = { reminderModeOverride = "fixed" },
-                            label = { Text("Orario fisso") },
-                            modifier = Modifier.weight(1f)
+                            label = { Text("Orario fisso", maxLines = 1) }
                         )
                         FilterChip(
                             selected = reminderModeOverride == "minutes_before",
                             onClick = { reminderModeOverride = "minutes_before" },
-                            label = { Text("Minuti prima") },
-                            modifier = Modifier.weight(1f)
+                            label = { Text("Minuti prima", maxLines = 1) }
                         )
                     }
 
@@ -1204,7 +1262,7 @@ fun FormScreen(
                             earlyReminderDate = t
                             t
                         }
-                        val earlyDateStr = SimpleDateFormat("EEEE dd MMMM yyyy", Locale.ITALIAN).format(Date(currentEarlyDate))
+                        val earlyDateStr = SimpleDateFormat("EEE dd MMM yyyy", Locale.ITALIAN).format(Date(currentEarlyDate))
                             .replaceFirstChar { it.titlecase(Locale.ITALIAN) }
                         val earlyTimeStr = SimpleDateFormat("HH:mm", Locale.ITALIAN).format(Date(currentEarlyDate))
 
@@ -1225,7 +1283,7 @@ fun FormScreen(
                             ) {
                                 Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(earlyDateStr, maxLines = 1, fontSize = 12.sp)
+                                Text(earlyDateStr, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                             }
 
                             OutlinedButton(
@@ -1234,7 +1292,7 @@ fun FormScreen(
                             ) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(earlyTimeStr, fontSize = 12.sp)
+                                Text(earlyTimeStr, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
@@ -1289,11 +1347,22 @@ fun FormScreen(
                             }
                         }
 
-                        Text(
-                            text = "ℹ️ Verrà inviato con il Template #2 dedicato ai promemoria anticipati.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Verrà inviato con il Template #2 dedicato ai promemoria anticipati.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -1333,6 +1402,8 @@ fun FormScreen(
                         maxLines = 2
                     )
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     OutlinedButton(
                         onClick = { showTemplateBottomSheet = true },
                         modifier = Modifier.fillMaxWidth()
@@ -1350,7 +1421,11 @@ fun FormScreen(
                     sheetState = sheetState
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
@@ -1411,40 +1486,22 @@ fun FormScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // ========== PULSANTE SALVA ==========
-            Button(
-                onClick = {
-                    if (checkDuplicateClient(clientPhone, selectedDate)) {
-                        showDuplicateClientDialog = true
-                    } else {
-                        salvaAppuntamento()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isFormValid && !uiState.isLoading && (!isEdit || editingAppointment != null)
-            ) {
-                if (uiState.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(if (isEdit && editingAppointment != null) "Aggiorna" else "Salva")
-                }
-            }
+            Spacer(modifier = Modifier.height(16.dp))
 
             // ========== ERRORE ==========
             val errorMessage = uiState.error
             if (errorMessage != null) {
                 Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer
                     )
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Error,
                             contentDescription = null,
@@ -1898,7 +1955,7 @@ fun DateOnlyPickerDialog(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(d, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(d, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1945,7 +2002,7 @@ fun DateOnlyPickerDialog(
                                     ) {
                                         Text(
                                             text = d.toString(),
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             textDecoration = if (isNonWorking) {
                                                 androidx.compose.ui.text.style.TextDecoration.LineThrough
                                             } else {

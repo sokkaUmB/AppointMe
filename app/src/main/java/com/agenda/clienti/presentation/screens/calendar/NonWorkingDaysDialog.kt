@@ -19,8 +19,53 @@ import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.presentation.screens.DateOnlyPickerDialog
 import com.agenda.clienti.utils.SettingsPreferences
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+internal fun findContiguousRange(
+    targetDate: LocalDate,
+    allBlockedDates: Set<String>
+): Set<LocalDate> {
+    if (targetDate.toString() !in allBlockedDates) return emptySet()
+    val result = mutableSetOf(targetDate)
+    var cursor = targetDate.minusDays(1)
+    while (cursor.toString() in allBlockedDates) {
+        result.add(cursor)
+        cursor = cursor.minusDays(1)
+    }
+    cursor = targetDate.plusDays(1)
+    while (cursor.toString() in allBlockedDates) {
+        result.add(cursor)
+        cursor = cursor.plusDays(1)
+    }
+    return result
+}
+
+internal fun filterVisibleNonWorkingDates(
+    allBlockedDates: Set<String>,
+    referenceDate: LocalDate,
+    filterToMonth: Boolean
+): List<String> {
+    if (!filterToMonth) return allBlockedDates.sorted()
+
+    val targetMonth = YearMonth.from(referenceDate)
+    val parsedBlocked = allBlockedDates.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val monthBlocked = parsedBlocked.filter { YearMonth.from(it) == targetMonth }
+
+    val visible = mutableSetOf<LocalDate>()
+    visible.addAll(monthBlocked)
+
+    // Includi eventuali periodi contigui a cavallo del mese corrente (mese precedente o successivo)
+    monthBlocked.forEach { dayInMonth ->
+        visible.addAll(findContiguousRange(dayInMonth, allBlockedDates))
+    }
+
+    // Se l'utente ha selezionato direttamente una data bloccata, assicurati di includere tutto il suo blocco contiguo
+    visible.addAll(findContiguousRange(referenceDate, allBlockedDates))
+
+    return visible.map { it.toString() }.sorted()
+}
 
 /**
  * Dialog condiviso per impostare un intervallo di giorni non lavorativi (es. ferie)
@@ -31,12 +76,18 @@ fun NonWorkingDaysDialog(
     nonWorkingDays: Set<String>,
     appointments: List<Appointment>,
     initialDate: LocalDate = LocalDate.now(),
+    filterToMonth: Boolean = false,
     onAddDates: (Set<String>) -> Unit,
     onRemoveDate: (String) -> Unit,
+    onRemoveDates: ((Set<String>) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    var startDate by remember { mutableStateOf(initialDate) }
-    var endDate by remember { mutableStateOf(initialDate) }
+    val initialContiguous = remember(initialDate, nonWorkingDays, filterToMonth) {
+        if (filterToMonth) findContiguousRange(initialDate, nonWorkingDays) else emptySet()
+    }
+
+    var startDate by remember { mutableStateOf(initialContiguous.minOrNull() ?: initialDate) }
+    var endDate by remember { mutableStateOf(initialContiguous.maxOrNull() ?: initialDate) }
     var pickingStart by remember { mutableStateOf(false) }
     var pickingEnd by remember { mutableStateOf(false) }
     var pendingDatesWithConflicts by remember { mutableStateOf<Pair<Set<String>, Int>?>(null) }
@@ -47,9 +98,29 @@ fun NonWorkingDaysDialog(
     val shortFormatter = remember {
         DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ITALIAN)
     }
+    val monthTitleFormatter = remember {
+        DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ITALIAN)
+    }
 
-    val sortedDates = remember(nonWorkingDays) {
-        nonWorkingDays.sorted()
+    val sortedDates = remember(nonWorkingDays, initialDate, filterToMonth) {
+        filterVisibleNonWorkingDates(nonWorkingDays, initialDate, filterToMonth)
+    }
+
+    val hasCrossMonthDates = remember(sortedDates, initialDate, filterToMonth) {
+        if (!filterToMonth) false
+        else {
+            val targetMonth = YearMonth.from(initialDate)
+            sortedDates.any { iso ->
+                runCatching { YearMonth.from(LocalDate.parse(iso)) != targetMonth }.getOrDefault(false)
+            }
+        }
+    }
+
+    val currentRange = remember(startDate, endDate) {
+        SettingsPreferences.expandDateRange(startDate, endDate)
+    }
+    val blockedInSelectedRange = remember(currentRange, nonWorkingDays) {
+        currentRange.filter { it in nonWorkingDays }.toSet()
     }
 
     AlertDialog(
@@ -164,17 +235,48 @@ fun NonWorkingDaysDialog(
                     )
                 }
 
+                if (blockedInSelectedRange.size > 1) {
+                    OutlinedButton(
+                        onClick = {
+                            if (onRemoveDates != null) {
+                                onRemoveDates(blockedInSelectedRange)
+                            } else {
+                                blockedInSelectedRange.forEach { onRemoveDate(it) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text("Sblocca intero periodo (${blockedInSelectedRange.size} giorni)")
+                    }
+                }
+
                 HorizontalDivider()
 
+                val listHeader = if (filterToMonth) {
+                    val monthName = initialDate.format(monthTitleFormatter)
+                        .replaceFirstChar { it.titlecase(Locale.ITALIAN) }
+                    if (hasCrossMonthDates) {
+                        "Date bloccate — $monthName e periodo contiguo (${sortedDates.size}):"
+                    } else {
+                        "Date bloccate — $monthName (${sortedDates.size}):"
+                    }
+                } else {
+                    "Date bloccate (${sortedDates.size}):"
+                }
+
                 Text(
-                    text = "Date bloccate (${sortedDates.size}):",
+                    text = listHeader,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 if (sortedDates.isEmpty()) {
                     Text(
-                        text = "Nessun giorno non lavorativo impostato.",
+                        text = if (filterToMonth) "Nessun giorno non lavorativo per questo mese."
+                        else "Nessun giorno non lavorativo impostato.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -209,12 +311,12 @@ fun NonWorkingDaysDialog(
                                     )
                                     IconButton(
                                         onClick = { onRemoveDate(dateIso) },
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Rimuovi giorno non lavorativo",
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.error
                                         )
                                     }

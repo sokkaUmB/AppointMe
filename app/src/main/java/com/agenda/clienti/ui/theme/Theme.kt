@@ -7,6 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
+object SmsStatusColors {
+    val Sent = Color(0xFF4CAF50)
+    val Pending = Color(0xFFFF9800)
+    val Unsent = Color(0xFF9E9E9E)
+}
+
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFFD0BCFF),
     secondary = Color(0xFFCCC2DC),

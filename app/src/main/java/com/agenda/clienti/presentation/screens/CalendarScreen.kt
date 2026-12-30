@@ -10,9 +10,9 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.*
@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.agenda.clienti.domain.model.Appointment
 import com.agenda.clienti.presentation.viewmodel.AppointmentViewModel
+import com.agenda.clienti.ui.components.AppointmentSmsStatusBadge
 import com.agenda.clienti.utils.PdfGenerator
 import com.agenda.clienti.utils.SettingsPreferences
 import android.content.Intent
@@ -67,6 +68,7 @@ fun CalendarScreen(
     var displayYear by rememberSaveable { mutableStateOf(today.year) }
     var displayMonth by rememberSaveable { mutableStateOf(today.monthValue - 1) }
     var showMonthPicker by rememberSaveable { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     var selectedYear by rememberSaveable { mutableStateOf(today.year) }
     var selectedMonth by rememberSaveable { mutableStateOf(today.monthValue - 1) }
@@ -428,16 +430,71 @@ fun CalendarScreen(
                 },
                 actions = {
                     IconButton(onClick = { goToToday() }) {
-                        Icon(Icons.Filled.EventNote, contentDescription = "Oggi")
+                        Icon(Icons.Default.Today, contentDescription = "Oggi")
                     }
-                    IconButton(onClick = { exportMonthPdf() }) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = "Esporta mese in PDF")
+                    IconButton(onClick = { navController.navigate("search") }) {
+                        Icon(Icons.Default.Search, contentDescription = "Cerca")
                     }
-                    IconButton(onClick = { navController.navigate("clients_list") }) {
-                        Icon(Icons.Default.Person, contentDescription = "Rubrica")
-                    }
-                    IconButton(onClick = { navController.navigate("settings") }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Impostazioni")
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Altre azioni")
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Esporta mese in PDF") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    exportMonthPdf()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Giorni non lavorativi") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.DateRange, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showNonWorkingDaysDialog = true
+                                }
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Rubrica clienti") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Person, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    navController.navigate("clients_list")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Statistiche") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.BarChart, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    navController.navigate("statistics")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Impostazioni") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Settings, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    navController.navigate("settings")
+                                }
+                            )
+                        }
                     }
                 }
             )
@@ -473,281 +530,295 @@ fun CalendarScreen(
         val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
         val cellSize = (screenWidth.value / 7).dp
 
-        Column(
+        val selectedDateObj = remember(selectedYear, selectedMonth, selectedDay) {
+            Calendar.getInstance().apply {
+                set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+        }
+        val nextDayDate = remember(selectedYear, selectedMonth, selectedDay) {
+            Calendar.getInstance().apply {
+                set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.DAY_OF_MONTH, 1)
+            }
+        }
+        val todayCal = remember { Calendar.getInstance() }
+        val isTodaySelected = selectedYear == todayCal.get(Calendar.YEAR) &&
+            selectedMonth == todayCal.get(Calendar.MONTH) &&
+            selectedDay == todayCal.get(Calendar.DAY_OF_MONTH)
+        val nextMonthDate = remember(nextMonthYear, nextMonth) {
+            Calendar.getInstance().apply {
+                set(nextMonthYear, nextMonth, 1)
+            }
+        }
+
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .padding(paddingValues),
+            contentPadding = PaddingValues(bottom = 80.dp)
         ) {
             // ========== CALENDARIO CON SWIPE ==========
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .draggable(
-                        orientation = Orientation.Horizontal,
-                        state = rememberDraggableState { delta ->
-                            dragOffset += delta
-                            if (kotlin.math.abs(dragOffset) > 200f) {
-                                if (dragOffset > 0) {
-                                    goToPreviousMonth()
-                                } else {
-                                    goToNextMonth()
+            item(key = "calendar_grid") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .draggable(
+                            orientation = Orientation.Horizontal,
+                            state = rememberDraggableState { delta ->
+                                dragOffset += delta
+                                if (kotlin.math.abs(dragOffset) > 200f) {
+                                    if (dragOffset > 0) {
+                                        goToPreviousMonth()
+                                    } else {
+                                        goToNextMonth()
+                                    }
+                                    dragOffset = 0f
                                 }
+                            },
+                            onDragStopped = {
                                 dragOffset = 0f
                             }
-                        },
-                        onDragStopped = {
-                            dragOffset = 0f
-                        }
-                    )
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        val headerColors = listOf(
-                            MaterialTheme.colorScheme.onSurface,
-                            MaterialTheme.colorScheme.onSurface,
-                            MaterialTheme.colorScheme.onSurface,
-                            MaterialTheme.colorScheme.onSurface,
-                            MaterialTheme.colorScheme.onSurface,
-                            MaterialTheme.colorScheme.onSurfaceVariant,
-                            MaterialTheme.colorScheme.error
                         )
-                        listOf("L", "M", "M", "G", "V", "S", "D").forEachIndexed { index, day ->
-                            Text(
-                                text = day,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 4.dp),
-                                textAlign = TextAlign.Center,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = headerColors[index]
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    calendarGrid.forEach { week ->
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            week.forEach { day ->
-                                if (day == null) {
-                                    Box(modifier = Modifier.size(cellSize))
-                                } else {
-                                    val dayAppointments = getAppointmentsForDay(displayYear, displayMonth, day)
-                                    val dayIso = SettingsPreferences.toIsoDate(displayYear, displayMonth, day)
+                            val headerColors = listOf(
+                                MaterialTheme.colorScheme.onSurface,
+                                MaterialTheme.colorScheme.onSurface,
+                                MaterialTheme.colorScheme.onSurface,
+                                MaterialTheme.colorScheme.onSurface,
+                                MaterialTheme.colorScheme.onSurface,
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                MaterialTheme.colorScheme.error
+                            )
+                            listOf("L", "M", "M", "G", "V", "S", "D").forEachIndexed { index, day ->
+                                Text(
+                                    text = day,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(vertical = 4.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = headerColors[index]
+                                )
+                            }
+                        }
 
-                                    DayCell(
-                                        day = day,
-                                        year = displayYear,
-                                        month = displayMonth,
-                                        appointments = dayAppointments,
-                                        isToday = isToday(displayYear, displayMonth, day),
-                                        isSelected = isSelectedDay(displayYear, displayMonth, day),
-                                        isNonWorking = dayIso in nonWorkingDays,
-                                        cellSize = cellSize,
-                                        onTap = { onDayTap(displayYear, displayMonth, day) },
-                                        onLongPress = { onDayLongPress(displayYear, displayMonth, day) }
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        calendarGrid.forEach { week ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                week.forEach { day ->
+                                    if (day == null) {
+                                        Box(modifier = Modifier.size(cellSize))
+                                    } else {
+                                        val dayAppointments = getAppointmentsForDay(displayYear, displayMonth, day)
+                                        val dayIso = SettingsPreferences.toIsoDate(displayYear, displayMonth, day)
+
+                                        DayCell(
+                                            day = day,
+                                            year = displayYear,
+                                            month = displayMonth,
+                                            appointments = dayAppointments,
+                                            isToday = isToday(displayYear, displayMonth, day),
+                                            isSelected = isSelectedDay(displayYear, displayMonth, day),
+                                            isNonWorking = dayIso in nonWorkingDays,
+                                            cellSize = cellSize,
+                                            onTap = { onDayTap(displayYear, displayMonth, day) },
+                                            onLongPress = { onDayLongPress(displayYear, displayMonth, day) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "divider_after_grid") {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+
+            if (uiState.isLoading) {
+                item(key = "loading_indicator") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
+
+            // ========== DATA SELEZIONATA ==========
+            item(key = "selected_day_header") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = dateFormat.format(selectedDateObj.time),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${selectedDayAppointments.size} appuntamenti",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (selectedDayAppointments.any { it.isValidPhone() }) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                FilledTonalIconButton(
+                                    onClick = { showBatchSmsDialog = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = "Invia promemoria del giorno",
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-            if (uiState.isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            // ========== DATA SELEZIONATA ==========
-            val selectedDateObj = Calendar.getInstance().apply {
-                set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
+                    // Controllo Giorno Non Lavorativo + Banner visibile
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarToday,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = dateFormat.format(selectedDateObj.time),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        IconButton(
-                            onClick = {
-                                if (isSelectedDayNonWorking) {
-                                    showNonWorkingBlockedMessage()
-                                } else {
-                                    navController.navigate("form/date/${selectedDayTimestamp}")
-                                }
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isSelectedDayNonWorking) Icons.Default.EventBusy else Icons.Default.Add,
-                                contentDescription = if (isSelectedDayNonWorking) "Giorno non lavorativo" else "Aggiungi",
-                                modifier = Modifier.size(18.dp),
-                                tint = if (isSelectedDayNonWorking) MaterialTheme.colorScheme.error else LocalContentColor.current
-                            )
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${selectedDayAppointments.size} appuntamenti",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (selectedDayAppointments.any { it.isValidPhone() }) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            FilledTonalIconButton(
-                                onClick = { showBatchSmsDialog = true },
-                                modifier = Modifier.size(32.dp)
+                        if (isSelectedDayNonWorking) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = "Invia promemoria del giorno",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EventBusy,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Giorno non lavorativo — Inserimento appuntamenti bloccato",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
                             }
                         }
-                    }
-                }
 
-                // Controllo Giorno Non Lavorativo + Banner visibile
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (isSelectedDayNonWorking) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.EventBusy,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
+                            FilterChip(
+                                selected = isSelectedDayNonWorking,
+                                onClick = {
+                                    if (isSelectedDayNonWorking) {
+                                        scope.launch {
+                                            settingsPreferences.setNonWorkingDay(selectedDateIso, false)
+                                        }
+                                    } else if (selectedDayAppointments.isNotEmpty()) {
+                                        pendingBlockDayWithAppointments = selectedDateIso to selectedDayAppointments.size
+                                    } else {
+                                        scope.launch {
+                                            settingsPreferences.setNonWorkingDay(selectedDateIso, true)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                label = {
+                                    Text(
+                                        text = if (isSelectedDayNonWorking) "Rimuovi non lavorativo" else "Segna non lavorativo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isSelectedDayNonWorking) Icons.Default.EventAvailable else Icons.Default.EventBusy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.error
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Giorno non lavorativo — Inserimento appuntamenti bloccato",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
-                    }
+                            )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = isSelectedDayNonWorking,
-                            onClick = {
-                                if (isSelectedDayNonWorking) {
-                                    scope.launch {
-                                        settingsPreferences.setNonWorkingDay(selectedDateIso, false)
-                                    }
-                                } else if (selectedDayAppointments.isNotEmpty()) {
-                                    pendingBlockDayWithAppointments = selectedDateIso to selectedDayAppointments.size
-                                } else {
-                                    scope.launch {
-                                        settingsPreferences.setNonWorkingDay(selectedDateIso, true)
-                                    }
+                            FilterChip(
+                                selected = false,
+                                onClick = { showNonWorkingDaysDialog = true },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                label = {
+                                    Text(
+                                        text = "Periodo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.DateRange,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
-                            },
-                            label = {
-                                Text(
-                                    text = if (isSelectedDayNonWorking) "Rimuovi non lavorativo" else "Segna non lavorativo",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (isSelectedDayNonWorking) Icons.Default.EventAvailable else Icons.Default.EventBusy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.error
-                            )
-                        )
-
-                        OutlinedButton(
-                            onClick = { showNonWorkingDaysDialog = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DateRange,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Periodo",
-                                style = MaterialTheme.typography.labelMedium
                             )
                         }
                     }
@@ -755,71 +826,149 @@ fun CalendarScreen(
             }
 
             if (selectedDayAppointments.isEmpty()) {
-                val iconPulse by rememberInfiniteTransition(label = "calendar_empty_pulse").animateFloat(
-                    initialValue = 1f,
-                    targetValue = 1.15f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(1200, easing = LinearEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "pulse"
-                )
+                item(key = "selected_day_empty") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.EventNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Nessun appuntamento",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Premi + per aggiungerne uno",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(
+                    items = selectedDayAppointments,
+                    key = { "sel_${it.id}" }
+                ) { appointment ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                    ) {
+                        SwipeableAppointmentItem(
+                            appointment = appointment,
+                            timeFormat = timeFormat,
+                            onClick = {
+                                navController.navigate("detail/${appointment.id}")
+                            },
+                            onDelete = { id ->
+                                appointmentPendingDelete = appointments.find { it.id == id }
+                            }
+                        )
+                    }
+                }
+            }
 
+            // ========== GIORNO SUCCESSIVO ==========
+            item(key = "divider_next_day") {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+
+            item(key = "next_day_header") {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable { showNextDay = !showNextDay },
                     shape = RoundedCornerShape(16.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.EventNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp).graphicsLayer { scaleX = iconPulse; scaleY = iconPulse },
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (showNextDay) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (showNextDay) "Nascondi" else "Espandi"
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isTodaySelected) "Domani (${dateFormat.format(nextDayDate.time)})" else dateFormat.format(nextDayDate.time),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
                         Text(
-                            text = "Nessun appuntamento",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Premi + per aggiungerne uno",
+                            text = "${nextDayAppointments.size} appuntamenti",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    selectedDayAppointments.forEach { appointment ->
-                        key(appointment.id) {
+            }
+
+            if (showNextDay) {
+                if (nextDayAppointments.isEmpty()) {
+                    item(key = "next_day_empty") {
+                        Text(
+                            text = "Nessun appuntamento per domani",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 32.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    items(
+                        items = nextDayAppointments,
+                        key = { "next_${it.id}" }
+                    ) { appointment ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp)
+                        ) {
                             SwipeableAppointmentItem(
                                 appointment = appointment,
                                 timeFormat = timeFormat,
-                                snackbarHostState = snackbarHostState,
                                 onClick = {
                                     navController.navigate("detail/${appointment.id}")
                                 },
                                 onDelete = { id ->
                                     appointmentPendingDelete = appointments.find { it.id == id }
-                                },
-                                onRestore = { restored ->
-                                    viewModel.restoreAppointment(restored)
                                 }
                             )
                         }
@@ -827,291 +976,189 @@ fun CalendarScreen(
                 }
             }
 
-            // ========== GIORNO SUCCESSIVO ==========
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-
-            val nextDayDate = Calendar.getInstance().apply {
-                set(selectedYear, selectedMonth, selectedDay, 0, 0, 0)
-                set(Calendar.MILLISECOND, 0)
-                add(Calendar.DAY_OF_MONTH, 1)
+            // ========== MESE CORRENTE ==========
+            item(key = "divider_month") {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
 
-            // Verifica se il giorno selezionato è oggi
-            val todayCal = Calendar.getInstance()
-            val isTodaySelected = selectedYear == todayCal.get(Calendar.YEAR) &&
-                                 selectedMonth == todayCal.get(Calendar.MONTH) &&
-                                 selectedDay == todayCal.get(Calendar.DAY_OF_MONTH)
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clickable { showNextDay = !showNextDay },
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Row(
+            item(key = "month_header") {
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable { showMonthAppointments = !showMonthAppointments },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            if (showNextDay) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (showNextDay) "Nascondi" else "Espandi"
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Default.CalendarToday,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isTodaySelected) "Domani (${dateFormat.format(nextDayDate.time)})" else dateFormat.format(nextDayDate.time),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
-                    Text(
-                        text = "${nextDayAppointments.size} appuntamenti",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (showNextDay) {
-                if (nextDayAppointments.isEmpty()) {
-                    Text(
-                        text = "Nessun appuntamento per domani",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        nextDayAppointments.forEach { appointment ->
-                            key(appointment.id) {
-                                SwipeableAppointmentItem(
-                                    appointment = appointment,
-                                    timeFormat = timeFormat,
-                                    snackbarHostState = snackbarHostState,
-                                    onClick = {
-                                        navController.navigate("detail/${appointment.id}")
-                                    },
-                                    onDelete = { id ->
-                                        appointmentPendingDelete = appointments.find { it.id == id }
-                                    },
-                                    onRestore = { restored ->
-                                        viewModel.restoreAppointment(restored)
-                                    }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (showMonthAppointments) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (showMonthAppointments) "Nascondi" else "Espandi"
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = monthFormat.format(titleDate.time),
+                                    style = MaterialTheme.typography.titleSmall
                                 )
                             }
                         }
-                    }
-                }
-            }
-
-            // ========== MESE CORRENTE ==========
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clickable { showMonthAppointments = !showMonthAppointments },
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            if (showMonthAppointments) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (showMonthAppointments) "Nascondi" else "Espandi"
+                        Text(
+                            text = "${monthAppointments.size} appuntamenti",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarToday,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = monthFormat.format(titleDate.time),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
                     }
-                    Text(
-                        text = "${monthAppointments.size} appuntamenti",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
             if (showMonthAppointments) {
                 if (monthAppointments.isEmpty()) {
-                    Text(
-                        text = "Nessun appuntamento questo mese",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    item(key = "month_empty") {
+                        Text(
+                            text = "Nessun appuntamento questo mese",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 32.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        monthAppointments.forEach { appointment ->
-                            key(appointment.id) {
-                                SwipeableAppointmentItem(
-                                    appointment = appointment,
-                                    timeFormat = timeFormat,
-                                    snackbarHostState = snackbarHostState,
-                                    onClick = {
-                                        navController.navigate("detail/${appointment.id}")
-                                    },
-                                    onDelete = { id ->
-                                        appointmentPendingDelete = appointments.find { it.id == id }
-                                    },
-                                    onRestore = { restored ->
-                                        viewModel.restoreAppointment(restored)
-                                    }
-                                )
-                            }
+                    items(
+                        items = monthAppointments,
+                        key = { "month_${it.id}" }
+                    ) { appointment ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp)
+                        ) {
+                            SwipeableAppointmentItem(
+                                appointment = appointment,
+                                timeFormat = timeFormat,
+                                onClick = {
+                                    navController.navigate("detail/${appointment.id}")
+                                },
+                                onDelete = { id ->
+                                    appointmentPendingDelete = appointments.find { it.id == id }
+                                }
+                            )
                         }
                     }
                 }
             }
 
             // ========== MESE SUCCESSIVO ==========
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-
-            val nextMonthDate = Calendar.getInstance().apply {
-                set(nextMonthYear, nextMonth, 1)
+            item(key = "divider_next_month") {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clickable { showNextMonthAppointments = !showNextMonthAppointments },
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Row(
+            item(key = "next_month_header") {
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable { showNextMonthAppointments = !showNextMonthAppointments },
+                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            if (showNextMonthAppointments) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (showNextMonthAppointments) "Nascondi" else "Espandi"
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.CalendarToday,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                                if (showNextMonthAppointments) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (showNextMonthAppointments) "Nascondi" else "Espandi"
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = monthFormat.format(nextMonthDate.time),
-                                style = MaterialTheme.typography.titleSmall
-                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = monthFormat.format(nextMonthDate.time),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
                         }
+                        Text(
+                            text = "${nextMonthAppointments.size} appuntamenti",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Text(
-                        text = "${nextMonthAppointments.size} appuntamenti",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
             if (showNextMonthAppointments) {
                 if (nextMonthAppointments.isEmpty()) {
-                    Text(
-                        text = "Nessun appuntamento nel mese successivo",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    item(key = "next_month_empty") {
+                        Text(
+                            text = "Nessun appuntamento nel mese successivo",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 32.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        nextMonthAppointments.forEach { appointment ->
-                            key(appointment.id) {
-                                SwipeableAppointmentItem(
-                                    appointment = appointment,
-                                    timeFormat = timeFormat,
-                                    snackbarHostState = snackbarHostState,
-                                    onClick = {
-                                        navController.navigate("detail/${appointment.id}")
-                                    },
-                                    onDelete = { id ->
-                                        appointmentPendingDelete = appointments.find { it.id == id }
-                                    },
-                                    onRestore = { restored ->
-                                        viewModel.restoreAppointment(restored)
-                                    }
-                                )
-                            }
+                    items(
+                        items = nextMonthAppointments,
+                        key = { "nextmonth_${it.id}" }
+                    ) { appointment ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp)
+                        ) {
+                            SwipeableAppointmentItem(
+                                appointment = appointment,
+                                timeFormat = timeFormat,
+                                onClick = {
+                                    navController.navigate("detail/${appointment.id}")
+                                },
+                                onDelete = { id ->
+                                    appointmentPendingDelete = appointments.find { it.id == id }
+                                }
+                            )
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(80.dp))
         }
     }
 
@@ -1188,6 +1235,7 @@ fun CalendarScreen(
             nonWorkingDays = nonWorkingDays,
             appointments = appointments,
             initialDate = LocalDate.of(selectedYear, selectedMonth + 1, selectedDay),
+            filterToMonth = true,
             onAddDates = { dates ->
                 scope.launch {
                     settingsPreferences.addNonWorkingDays(dates)
@@ -1196,6 +1244,11 @@ fun CalendarScreen(
             onRemoveDate = { dateIso ->
                 scope.launch {
                     settingsPreferences.setNonWorkingDay(dateIso, false)
+                }
+            },
+            onRemoveDates = { dates ->
+                scope.launch {
+                    settingsPreferences.removeNonWorkingDays(dates)
                 }
             },
             onDismiss = { showNonWorkingDaysDialog = false }
@@ -1296,11 +1349,14 @@ fun DayCell(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(4.dp)
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
         ) {
             Text(
                 text = day.toString(),
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = when {
                     isSelected -> FontWeight.Bold
                     isToday -> FontWeight.Bold
@@ -1315,35 +1371,67 @@ fun DayCell(
                 }
             )
 
-            if (isNonWorking) {
-                Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = "Chiuso",
-                    fontSize = 8.sp,
-                    maxLines = 1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
+            Spacer(modifier = Modifier.height(2.dp))
 
-            if (appointments.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(if (isNonWorking) 0.dp else 2.dp))
-                val maxToShow = if (isNonWorking) 1 else 2
-                appointments.take(maxToShow).forEach { appointment ->
-                    Text(
-                        text = "• ${appointment.title.take(4)}",
-                        fontSize = 8.sp,
-                        maxLines = 1,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
+            when {
+                isNonWorking -> {
+                    Icon(
+                        imageVector = Icons.Default.EventBusy,
+                        contentDescription = "Giorno non lavorativo",
+                        modifier = Modifier.size(12.dp),
+                        tint = MaterialTheme.colorScheme.error
                     )
                 }
-                if (appointments.size > maxToShow) {
-                    Text(
-                        text = "+${appointments.size - maxToShow}",
-                        fontSize = 7.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                appointments.size >= 4 -> {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                }
+                            )
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = appointments.size.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
+                            maxLines = 1
+                        )
+                    }
+                }
+                appointments.isNotEmpty() -> {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(appointments.size) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.secondary
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
             }
         }
@@ -1354,37 +1442,17 @@ fun DayCell(
 fun SwipeableAppointmentItem(
     appointment: Appointment,
     timeFormat: SimpleDateFormat,
-    snackbarHostState: SnackbarHostState,
     onDelete: (String) -> Unit,
-    onRestore: (Appointment) -> Unit,
     onClick: () -> Unit
 ) {
-    var deletedAppointment by remember { mutableStateOf<Appointment?>(null) }
-
     val dismissState = rememberSwipeToDismissBoxState()
 
     LaunchedEffect(dismissState) {
         snapshotFlow { dismissState.currentValue }
             .collectLatest { value ->
-                if (value == SwipeToDismissBoxValue.EndToStart && deletedAppointment == null) {
-                    android.util.Log.d("SwipeableAppointmentItem", "dismiss EndToStart id=${appointment.id} title=${appointment.title}")
-                    deletedAppointment = appointment
-                    val result = snackbarHostState.showSnackbar(
-                        message = "Appuntamento eliminato",
-                        actionLabel = "Annulla",
-                        duration = SnackbarDuration.Short
-                    )
-                    android.util.Log.d("SwipeableAppointmentItem", "snackbar result=$result id=${appointment.id}")
-                    if (result == SnackbarResult.ActionPerformed) {
-                        android.util.Log.d("SwipeableAppointmentItem", "restore id=${appointment.id}")
-                        onRestore(appointment)
-                        dismissState.reset()
-                    } else {
-                        android.util.Log.d("SwipeableAppointmentItem", "delete id=${appointment.id}")
-                        onDelete(appointment.id)
-                        dismissState.reset()
-                    }
-                    deletedAppointment = null
+                if (value == SwipeToDismissBoxValue.EndToStart) {
+                    onDelete(appointment.id)
+                    dismissState.reset()
                 }
             }
     }
@@ -1476,20 +1544,12 @@ fun CompactAppointmentItem(
                         Text(
                             text = appointment.clientName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
-            if (appointment.reminderSent) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "SMS inviato",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            AppointmentSmsStatusBadge(appointment = appointment)
         }
     }
 }

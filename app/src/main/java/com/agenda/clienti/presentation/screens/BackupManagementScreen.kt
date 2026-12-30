@@ -10,11 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.animation.core.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -22,9 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.agenda.clienti.backup.BackupManager
 import java.io.File
@@ -39,9 +34,9 @@ fun BackupManagementScreen(
     val context = LocalContext.current
     val backupManager = remember { BackupManager(context) }
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var backupFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var isDeleting by remember { mutableStateOf(false) }
-    var deleteMessage by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var fileToDelete by remember { mutableStateOf<File?>(null) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
@@ -64,7 +59,7 @@ fun BackupManagementScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Gestione backup",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -75,7 +70,8 @@ fun BackupManagementScreen(
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -89,16 +85,6 @@ fun BackupManagementScreen(
                     .weight(1f)
             ) {
                 if (backupFiles.isEmpty()) {
-                    val iconPulse by rememberInfiniteTransition(label = "backup_empty_pulse").animateFloat(
-                        initialValue = 1f,
-                        targetValue = 1.1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(1000, easing = LinearEasing),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "pulse"
-                    )
-
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -109,7 +95,7 @@ fun BackupManagementScreen(
                             Icon(
                                 imageVector = Icons.Default.Backup,
                                 contentDescription = null,
-                                modifier = Modifier.size(64.dp).graphicsLayer { scaleX = iconPulse; scaleY = iconPulse },
+                                modifier = Modifier.size(64.dp),
                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                             )
                             Spacer(modifier = Modifier.height(16.dp))
@@ -144,17 +130,17 @@ fun BackupManagementScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = file.name,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ITALIAN).format(Date(file.lastModified())),
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
                                             text = "${String.format("%.2f", file.length() / 1024.0)} KB",
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -235,50 +221,20 @@ fun BackupManagementScreen(
                 }
             }
 
-            deleteMessage?.let { message ->
-                Spacer(modifier = Modifier.height(16.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (message.contains("Errore"))
-                            MaterialTheme.colorScheme.errorContainer
-                        else
-                            MaterialTheme.colorScheme.primaryContainer
+            if (backupFiles.size > 1) {
+                Button(
+                    onClick = { showDeleteAllConfirm = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(top = 16.dp),
+                    enabled = !isDeleting,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
                     )
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (message.contains("Errore")) Icons.Default.Error else Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = if (message.contains("Errore")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = message,
-                            color = if (message.contains("Errore")) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
+                    Text("Elimina tutti i backup")
                 }
-            }
-
-            Button(
-                onClick = { showDeleteAllConfirm = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-                enabled = backupFiles.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error
-                )
-            ) {
-                Text("Elimina tutti i backup")
             }
         }
     }
@@ -316,14 +272,13 @@ fun BackupManagementScreen(
                         val target = fileToDelete
                         if (target != null) {
                             isDeleting = true
-                            deleteMessage = null
                             scope.launch {
                                 val success = backupManager.deleteBackup(target)
                                 if (success) {
                                     backupFiles = backupManager.getBackupFiles()
-                                    deleteMessage = "Backup eliminato"
+                                    snackbarHostState.showSnackbar("Backup eliminato")
                                 } else {
-                                    deleteMessage = "Errore durante l'eliminazione"
+                                    snackbarHostState.showSnackbar("Errore durante l'eliminazione")
                                 }
                                 isDeleting = false
                                 showDeleteConfirm = false
@@ -376,13 +331,19 @@ fun BackupManagementScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        isDeleting = true
+                        showDeleteAllConfirm = false
                         scope.launch {
+                            var failures = 0
                             backupFiles.forEach { file ->
-                                backupManager.deleteBackup(file)
+                                if (!backupManager.deleteBackup(file)) failures++
                             }
-                            backupFiles = emptyList()
-                            deleteMessage = "Tutti i backup eliminati"
-                            showDeleteAllConfirm = false
+                            backupFiles = backupManager.getBackupFiles()
+                            isDeleting = false
+                            snackbarHostState.showSnackbar(
+                                if (failures == 0) "Tutti i backup eliminati"
+                                else "Errore: $failures backup non eliminati"
+                            )
                         }
                     },
                     colors = ButtonDefaults.buttonColors(

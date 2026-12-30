@@ -35,7 +35,7 @@ import com.agenda.clienti.domain.model.Client
 import com.agenda.clienti.presentation.viewmodel.ClientViewModel
 import com.agenda.clienti.utils.getContactInfo
 import com.agenda.clienti.utils.PhoneUtils
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ClientListScreen(
@@ -54,7 +54,23 @@ fun ClientListScreen(
     var newName by remember { mutableStateOf("") }
     var newSmsName by remember { mutableStateOf("") }
     var newPhone by remember { mutableStateOf("") }
-    var showImportMessage by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    val filteredClients = remember(clients, searchQuery) {
+        if (searchQuery.isBlank()) {
+            clients
+        } else {
+            val q = searchQuery.trim().lowercase()
+            clients.filter { client ->
+                client.name.lowercase().contains(q) ||
+                    client.smsName.lowercase().contains(q) ||
+                    client.phone.lowercase().contains(q)
+            }
+        }
+    }
 
     // Selettore contatti Android
     val contactPickerLauncher = rememberLauncherForActivityResult(
@@ -72,17 +88,27 @@ fun ClientListScreen(
                             clientViewModel.addClient(
                                 Client(
                                     name = name,
-                                    smsName = name,  // ⚠️ Inizializza Nome SMS con lo stesso nome
+                                    smsName = name,
                                     phone = phone
                                 )
                             )
-                            showImportMessage = "✅ Contatto '$name' aggiunto!"
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Contatto '$name' aggiunto")
+                            }
                         } else {
-                            showImportMessage = "⚠ Numero ${PhoneUtils.sanitizePhone(phone)} già presente in rubrica"
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Numero ${PhoneUtils.sanitizePhone(phone)} già presente in rubrica")
+                            }
+                        }
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Contatto senza nome o numero di telefono")
                         }
                     }
                 } else {
-                    showImportMessage = "⚠️ Contatto senza numero di telefono"
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Contatto senza numero di telefono")
+                    }
                 }
             }
         }
@@ -96,7 +122,9 @@ fun ClientListScreen(
             val intent = Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI)
             contactPickerLauncher.launch(intent)
         } else {
-            showImportMessage = "⚠️ Permesso negato. Abilita dalla impostazioni."
+            scope.launch {
+                snackbarHostState.showSnackbar("Permesso negato. Abilitalo dalle impostazioni.")
+            }
         }
     }
 
@@ -143,42 +171,14 @@ fun ClientListScreen(
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            if (showImportMessage != null) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (showImportMessage!!.startsWith("✅")) 
-                            MaterialTheme.colorScheme.primaryContainer 
-                        else 
-                            MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Text(
-                        text = showImportMessage!!,
-                        modifier = Modifier.padding(12.dp),
-                        color = if (showImportMessage!!.startsWith("✅")) 
-                            MaterialTheme.colorScheme.onPrimaryContainer 
-                        else 
-                            MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
-                LaunchedEffect(showImportMessage) {
-                    if (showImportMessage != null) {
-                        delay(3000)
-                        showImportMessage = null
-                    }
-                }
-            }
-
             if (clients.isEmpty()) {
                 EmptyClientListState(
                     onAddClient = { showAddDialog = true },
@@ -186,63 +186,87 @@ fun ClientListScreen(
                     selectMode = selectMode
                 )
             } else {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    placeholder = { Text("Cerca per nome, SMS o telefono") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Cancella ricerca"
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${clients.size} clienti in rubrica",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (!selectMode) {
-                                TextButton(
-                                    onClick = { openContactPicker() },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Contacts,
-                                        contentDescription = "Seleziona",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Seleziona da rubrica")
-                                }
-                            }
-                        }
-                    }
-                    
-                    items(clients) { client ->
-                        ClientItem(
-                            client = client,
-                            selectMode = selectMode,
-                            onSelect = {
-                                if (selectMode) {
-                                    // Usa il ViewModel per passare il cliente selezionato
-                                    clientViewModel.selectClient(client)
-                                    navController.navigateUp()
-                                }
+                        Text(
+                            text = if (searchQuery.isBlank()) {
+                                "${clients.size} clienti in rubrica"
+                            } else {
+                                "${filteredClients.size} di ${clients.size} clienti"
                             },
-                            onEdit = {
-                                if (!selectMode) {
-                                    openEditDialog(client)
-                                }
-                            },
-                            onDelete = {
-                                if (!selectMode) {
-                                    clientToDelete = client
-                                }
-                            }
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp)
                         )
+                    }
+
+                    if (filteredClients.isEmpty()) {
+                        item {
+                            Text(
+                                text = "Nessun cliente trovato per \"$searchQuery\"",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp)
+                            )
+                        }
+                    } else {
+                        items(filteredClients, key = { it.id }) { client ->
+                            ClientItem(
+                                client = client,
+                                selectMode = selectMode,
+                                onSelect = {
+                                    if (selectMode) {
+                                        clientViewModel.selectClient(client)
+                                        navController.navigateUp()
+                                    }
+                                },
+                                onEdit = {
+                                    if (!selectMode) {
+                                        openEditDialog(client)
+                                    }
+                                },
+                                onDelete = {
+                                    if (!selectMode) {
+                                        clientToDelete = client
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -360,7 +384,7 @@ fun ClientListScreen(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.Email,
+                                imageVector = Icons.Default.Sms,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -489,7 +513,7 @@ fun ClientListScreen(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.Email,
+                                imageVector = Icons.Default.Sms,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -666,11 +690,13 @@ fun ClientItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { if (selectMode) onSelect() },
+            .then(
+                if (selectMode) Modifier.clickable(onClick = onSelect) else Modifier
+            ),
         shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
         Row(
@@ -726,7 +752,7 @@ fun ClientItem(
                 if (client.smsName != client.name) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Email,
+                            imageVector = Icons.Default.Sms,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
